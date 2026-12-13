@@ -185,3 +185,16 @@ html, body { overflow-x: hidden; }
 .dots { display: flex; gap: 4px; width: 100%; }
 .dots span { flex: 1; height: 14px; border-radius: 3px; }
 .logrow { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+
+/* v0.8.0 ขัดเกลาสำหรับไอโฟน */
+button, a, label { touch-action: manipulation; }
+.ring { transition: background-color .18s, transform .18s; }
+.ring.ticking { background: var(--c); transform: scale(1.15); }
+#toast { position: fixed; left: 12px; right: 12px; bottom: calc(var(--navh) + var(--filth) + var(--sb) + 10px); z-index: 30;
+  display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 14px; background: #2b3140; color: var(--text);
+  box-shadow: 0 8px 24px rgba(0,0,0,.5); font-size: 14px; max-width: 616px; margin: 0 auto;
+  opacity: 0; transform: translateY(12px); pointer-events: none; transition: opacity .2s, transform .2s; }
+#toast.low { bottom: calc(var(--navh) + var(--sb) + 10px); }
+#toast.show { opacity: 1; transform: none; pointer-events: auto; }
+#toast span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#toast button { height: 36px; padding: 0 14px; border-radius: 10px; background: var(--acc-soft); color: var(--acc-text); font-weight: 600; flex: none; }

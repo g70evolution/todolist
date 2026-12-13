@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.7.0';
+  const VERSION = '0.8.0';
   const DAY_START_HOUR = 2; // ข้ามวันตอนตี 2
   const TABLES = ['Users', 'Tags', 'Tasks', 'Recurring', 'Projects', 'Subtasks', 'Reviews', 'Practices', 'PracticeLogs'];
   const PC = { 1: '#d1d5db', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
@@ -648,7 +648,7 @@
     },
     cardDone: d => { const p = byId('Projects', d.id); if (p) save('Projects', { id: p.id, status: 'done', status_at: new Date().toISOString() }); },
     cardReview: d => { ui.projectId = d.id; openSheet({ kind: 'review', id: null, detail: '', imgs: [], newImgs: [] }); },
-    subDone: d => { const s = byId('Subtasks', d.id); setSubStatus(d.id, s.status === 'done' ? 'open' : 'done'); },
+    subDone: (d, el) => { const s = byId('Subtasks', d.id); if (s.status === 'done') setSubStatus(d.id, 'open'); else tickThen(el, () => setSubStatus(d.id, 'done')); },
     subSkip: d => { const s = byId('Subtasks', d.id); setSubStatus(d.id, s.status === 'skip' ? 'open' : 'skip'); },
     editSub: d => {
       const s = byId('Subtasks', d.id);
@@ -751,6 +751,10 @@
   document.addEventListener('pointerup', endDrag);
   document.addEventListener('pointercancel', endDrag);
   document.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.id === 'f-title' && form) {
+      const a = { task: 'saveTask', project: 'saveProject', sub: 'saveSub', prac: 'savePrac' }[form.kind];
+      if (a) { e.preventDefault(); actions[a](); return; }
+    }
     if (e.target.id === 'sub-add' && e.key === 'Enter') { e.preventDefault(); addSubFromInput(); }
   });
   document.addEventListener('change', async e => {
@@ -916,7 +920,9 @@
     const p = byId('Practices', pid);
     const n = Number(v);
     if (!p || !(n > 0)) return;
-    save('PracticeLogs', { id: uid(), practice_id: pid, user_id: p.owner || me, value: num(n), log_date: today(), logged_at: new Date().toISOString() });
+    const id = uid();
+    save('PracticeLogs', { id, practice_id: pid, user_id: p.owner || me, value: num(n), log_date: today(), logged_at: new Date().toISOString() });
+    toast((p.emoji || '') + ' ' + p.name + ' +' + num(n) + ' ' + (p.unit || ''), () => remove('PracticeLogs', id));
   }
 
   const trainingActions = {
@@ -1164,13 +1170,40 @@
     }
   }
 
+  // ---------- แถบแจ้งเตือนสั้นๆ พร้อมปุ่มเลิกทำ ----------
+  let toastTimer = null, toastUndo = null;
+  function toast(text, undo) {
+    let el = document.getElementById('toast');
+    if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.appendChild(el); }
+    toastUndo = undo || null;
+    el.innerHTML = '<span>' + esc(text) + '</span>' + (undo ? '<button data-a="toastUndo">เลิกทำ</button>' : '');
+    el.className = 'show' + (ui.view === 'today' || ui.view === 'tasks' || ui.view === 'training' ? '' : ' low');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.className = ''; toastUndo = null; }, 4000);
+  }
+  function tickThen(el, fn) {
+    const ring = el && el.querySelector('.ring');
+    if (ring) { ring.classList.add('ticking'); setTimeout(fn, 230); } else fn();
+  }
+
   // ---------- การกดปุ่ม ----------
   const actions = {
     nav: d => { ui.view = d.v; window.scrollTo(0, 0); render(); },
     addTask: () => openTaskForm(null),
     edit: d => openTaskForm(d.id),
-    done: d => setStatus(d.id, 'done'),
-    skip: d => setStatus(d.id, 'skip'),
+    done: (d, el) => tickThen(el, () => {
+      const t = byId('Tasks', d.id); if (!t || isClosed(t)) return;
+      setStatus(d.id, 'done'); toast('✓ ' + t.title, () => setStatus(d.id, 'open'));
+    }),
+    skip: d => {
+      const t = byId('Tasks', d.id); if (!t || isClosed(t)) return;
+      setStatus(d.id, 'skip'); toast('ข้าม: ' + t.title, () => setStatus(d.id, 'open'));
+    },
+    toastUndo: () => {
+      const fn = toastUndo; toastUndo = null;
+      const el = document.getElementById('toast'); if (el) el.className = '';
+      if (fn) fn();
+    },
     reopen: d => setStatus(d.id, 'open'),
     reopenHist: d => { const t = byId('Tasks', d.id); if (t && confirm('คืนสถานะ "' + t.title + '" เป็นยังไม่เสร็จ?')) setStatus(d.id, 'open'); },
     tag: d => { ui.tag = d.id; LS.set('tag', ui.tag); render(); },
@@ -1341,6 +1374,9 @@
   setInterval(() => { if (!document.hidden && !syncing) scheduleSync(0); }, 60000);
 
   window.__ft = { get db() { return db; }, get queue() { return queue; }, sync, firstDue, nextDue, ruleText, version: VERSION }; // ไว้ดูตอนแก้ปัญหา
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  }
   render();
   scheduleSync(0);
 })();
