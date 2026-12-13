@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.4.1';
+  const VERSION = '0.5.0';
   const DAY_START_HOUR = 2; // ข้ามวันตอนตี 2
   const TABLES = ['Users', 'Tags', 'Tasks', 'Recurring', 'Projects', 'Subtasks', 'Reviews', 'Practices', 'PracticeLogs'];
   const PC = { 1: '#d1d5db', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
@@ -91,6 +91,47 @@
     const da = a.due_date || '9999', dbb = b.due_date || '9999';
     return (prio(b) - prio(a)) || (da < dbb ? -1 : da > dbb ? 1 : 0) || (a.created_at < b.created_at ? -1 : 1);
   }
+  // ---------- งานประจำ ----------
+  const WD_ORDER = [1, 2, 3, 4, 5, 6, 0]; // จ.-อา.
+  const WD_SHORT = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
+  const addDays = (s, n) => { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); };
+  function monthDay(y, m, x) { // วันที่ x ของเดือน m (0-11) ถ้าเดือนสั้นใช้วันสุดท้าย
+    const last = new Date(y, m + 1, 0).getDate();
+    return ymd(new Date(y, m, Math.min(x, last)));
+  }
+  function wdSet(v) { return splitList(v).map(Number).filter(n => n >= 0 && n <= 6); }
+  // วันแรกของงานประจำ (นับวันนี้ด้วย)
+  function firstDue(type, val, from) {
+    if (type === 'monthday') {
+      const d = parseYmd(from), x = Number(val) || 1;
+      const c = monthDay(d.getFullYear(), d.getMonth(), x);
+      return c >= from ? c : monthDay(d.getFullYear(), d.getMonth() + 1, x);
+    }
+    if (type === 'weekdays') {
+      const set = wdSet(val);
+      for (let i = 0; i < 7; i++) { const c = addDays(from, i); if (set.includes(parseYmd(c).getDay())) return c; }
+    }
+    return from;
+  }
+  // รอบถัดไปหลังกดเสร็จ/ข้าม
+  function nextDue(type, val, actionDate, prevDue) {
+    if (type === 'days') return addDays(actionDate, Math.max(1, Number(val) || 1));
+    const base = prevDue && prevDue > actionDate ? prevDue : actionDate;
+    return firstDue(type, val, addDays(base, 1));
+  }
+  function ruleText(type, val) {
+    if (type === 'days') { const n = Number(val) || 1; return n === 1 ? 'ทุกวัน' : 'ทุก ' + n + ' วัน'; }
+    if (type === 'monthday') { const x = Number(val) || 1; return 'ทุกวันที่ ' + x + (x >= 29 ? ' (หรือวันสุดท้าย)' : ''); }
+    if (type === 'weekdays') {
+      const set = wdSet(val);
+      if (set.length === 7) return 'ทุกวัน';
+      return 'ทุก ' + WD_ORDER.filter(d => set.includes(d)).map(d => WD_SHORT[d] + '.').join(' ');
+    }
+    return '';
+  }
+  const recurOf = t => { const r = t && t.recur_id ? byId('Recurring', t.recur_id) : null; return r && r.deleted !== '1' ? r : null; };
+  const openInstance = rid => rows('Tasks').find(x => x.recur_id === rid && !isClosed(x));
+
   function passFilter(t) {
     if (ui.tag !== 'all' && !splitList(t.tags).includes(ui.tag)) return false;
     const w = ui.who || me;
@@ -236,7 +277,7 @@
     const parts = [];
     const td = today();
     if (opts && opts.late && t.due_date && t.due_date < td) parts.push('<span class="badge-late">เลยกำหนด ' + diffDays(td, t.due_date) + ' วัน</span>');
-    if (t.recur_id) parts.push('<span>↻</span>');
+    if (t.recur_id) { const r = recurOf(t); parts.push('<span>↻' + (r ? ' ' + ruleText(r.rule_type, r.rule_value) : '') + '</span>'); }
     tagNames(t).forEach(n => parts.push('<span>#' + esc(n) + '</span>'));
     if (opts && opts.who) parts.push('<span>' + whoIcon(t.assignee) + '</span>');
     if (t.detail) parts.push('<span class="detail">' + esc(String(t.detail).replace(/\s+/g, ' ')) + '</span>');
@@ -332,11 +373,22 @@
         (days.map(d => group(thDate(d), closed.filter(t => doneDate(t) === d).map(histItem).join(''))).join('') ||
           emptyBox('ยังไม่มีประวัติ (งานที่เสร็จวันนี้จะย้ายมาที่นี่หลังตี 2)'));
     } else {
-      body = emptyBox('งานประจำจะเปิดใช้ในขั้นที่ 5 ค่ะ');
+      const recs = rows('Recurring').filter(passFilter)
+        .sort((a, b) => (b.active === '1') - (a.active === '1') || prio(b) - prio(a) || (a.title < b.title ? -1 : 1));
+      body = recs.length ? group('แตะเพื่อแก้ไข หยุดชั่วคราว หรือลบ', recs.map(r => {
+        const inst = openInstance(r.id);
+        const right = r.active !== '1' ? '<span style="color:#fb923c">หยุดชั่วคราว</span>'
+          : inst ? (inst.due_date ? thDate(inst.due_date, false) + '\n' + dueText(inst.due_date) : 'รอบนี้') : '';
+        return '<button class="row" data-a="editRecur" data-id="' + r.id + '"' + (r.active !== '1' ? ' style="opacity:.6"' : '') + '>' +
+          '<span class="ring sm" style="--c:' + PC[prio(r)] + '"></span><div class="main"><div class="title" style="font-size:15px">' + esc(r.title) + '</div>' +
+          '<div class="meta"><span>↻ ' + ruleText(r.rule_type, r.rule_value) + '</span>' + tagNames(r).map(n => '<span>#' + esc(n) + '</span>').join('') +
+          '<span>' + whoIcon(r.assignee) + '</span></div></div><span class="r">' + right + '</span></button>';
+      }).join('')) : emptyBox('ยังไม่มีงานประจำ กด "+ งานประจำ" ด้านบนเพื่อเพิ่ม');
     }
 
     return '<main class="page">' +
-      '<header class="hdr" style="align-items:center"><div><h1>งาน</h1><div class="small">แสดง: ' + filterName() + '</div></div>' + syncPill() + '</header>' +
+      '<header class="hdr" style="align-items:center"><div><h1>งาน</h1><div class="small">แสดง: ' + filterName() + '</div></div><div style="display:flex;align-items:center;gap:6px">' + syncPill() +
+      '<button class="btn soft" data-a="addRecur">+ งานประจำ</button></div></header>' +
       '<div class="tabs" role="tablist">' + tabs.map(([k, l]) => '<button role="tab" class="' + (ui.tasksTab === k ? 'on' : '') + '" data-a="tasksTab" data-id="' + k + '">' + l + '</button>').join('') + '</div>' +
       body + '</main>';
   }
@@ -399,14 +451,39 @@
       if (v('f-title') !== undefined) form.title = v('f-title');
       if (v('f-detail') !== undefined) form.detail = v('f-detail');
       if (v('f-due') !== undefined) form.due = v('f-due');
+      if (v('f-rtype') !== undefined) form.rtype = v('f-rtype');
+      if (v('f-mday') !== undefined) form.mday = Number(v('f-mday')) || 1;
     } else if (form.kind === 'user') {
       if (v('u-name') !== undefined) form.name = v('u-name');
       if (v('u-emoji') !== undefined && v('u-emoji').trim()) form.emoji = v('u-emoji').trim();
     }
   }
 
+  function repeatRows(f) {
+    const types = [['none', 'ไม่ทำซ้ำ'], ['days', 'ทุก n วัน'], ['monthday', 'ทุกเดือน (วันที่)'], ['weekdays', 'วันในสัปดาห์']];
+    let h = '<div class="frow"><span class="flabel">ทำซ้ำ</span><label class="datebtn' + (f.rtype === 'none' ? ' empty' : '') + '">' +
+      (f.rtype === 'none' ? 'ไม่ทำซ้ำ' : esc(ruleText(f.rtype, f.rtype === 'days' ? f.days : f.rtype === 'monthday' ? f.mday : f.wdays.join(',')))) +
+      '<select id="f-rtype" aria-label="ทำซ้ำ">' + types.map(([k, l]) => '<option value="' + k + '"' + (f.rtype === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label></div>';
+    if (f.rtype === 'days') {
+      h += '<div class="frow"><span class="flabel">ทุกกี่วัน</span><div class="stepper"><button data-a="fDays" data-id="-1" aria-label="ลด">−</button><strong>' + f.days +
+        '</strong><button data-a="fDays" data-id="1" aria-label="เพิ่ม">+</button></div><span class="small" style="flex:1">วัน นับจากวันที่ทำ/ข้าม</span></div>';
+    } else if (f.rtype === 'monthday') {
+      let opts = '';
+      for (let i = 1; i <= 31; i++) opts += '<option value="' + i + '"' + (f.mday === i ? ' selected' : '') + '>' + i + '</option>';
+      h += '<div class="frow"><span class="flabel">วันที่</span><label class="datebtn">วันที่ ' + f.mday + ' ของทุกเดือน<select id="f-mday" aria-label="วันที่ของเดือน">' + opts + '</select></label></div>';
+    } else if (f.rtype === 'weekdays') {
+      h += '<div class="frow"><div class="wdays">' + WD_ORDER.map(d => '<button class="' + (f.wdays.includes(d) ? 'on' : '') + '" data-a="fWday" data-id="' + d + '">' + WD_SHORT[d] + '</button>').join('') + '</div></div>';
+    }
+    if (f.rtype !== 'none' && f.recurId) {
+      h += '<div class="frow"><span class="flabel">สถานะ</span><button class="wopt' + (f.active ? ' on' : '') + '" style="flex:1" data-a="fActive">' +
+        (f.active ? '▶ ใช้งานอยู่ (แตะเพื่อหยุด)' : '⏸ หยุดชั่วคราว (แตะเพื่อใช้ต่อ)') + '</button></div>';
+    }
+    return h;
+  }
+
   function sheetTask() {
     const f = form;
+    const rec = f.rtype !== 'none';
     const assignees = users().map(u => [u.id, (u.emoji || '🙂') + ' ' + u.name]).concat([['all', '🏠 ทุกคน']]);
     let statusBlock = '';
     if (f.id && (f.status === 'done' || f.status === 'skip')) {
@@ -414,25 +491,28 @@
       statusBlock = '<div class="row" style="justify-content:space-between"><span class="sub">สถานะ: ' + (f.status === 'done' ? 'สำเร็จ' : 'ข้าม') +
         (t ? ' โดย ' + userEmoji(t.done_by) : '') + '</span><button class="btn soft" data-a="fReopen">เปลี่ยนเป็นยังไม่เสร็จ</button></div>';
     }
-    return '<div class="sheet-top"><button class="btn ghost" data-a="closeSheet">ยกเลิก</button><strong>' + (f.id ? 'แก้ไขงาน' : 'งานใหม่') + '</strong>' +
+    return '<div class="sheet-top"><button class="btn ghost" data-a="closeSheet">ยกเลิก</button><strong>' + (f.id || f.recurId ? 'แก้ไข' : 'เพิ่ม') + (f.rtype !== 'none' ? 'งานประจำ' : 'งาน') + '</strong>' +
       '<button class="btn pri" style="height:38px" data-a="saveTask">บันทึก</button></div>' +
       '<div class="form">' + statusBlock +
+      (f.templateOnly ? '<div class="small">งานประจำนี้หยุดชั่วคราวอยู่ จึงยังไม่มีรอบที่ต้องทำ</div>' : '') +
       '<div class="field"><label for="f-title">ชื่องาน</label><input id="f-title" class="inp" value="' + esc(f.title) + '" autocomplete="off" enterkeyhint="done"></div>' +
       '<div class="fbox">' +
       '<div class="frow"><span class="flabel">ความสำคัญ</span><div class="pbar" role="radiogroup" aria-label="ความสำคัญ">' +
       [1, 2, 3, 4].map(p => '<button role="radio" aria-checked="' + (f.priority === p) + '" aria-label="ระดับ ' + p + ' ' + PL[p] + '" data-a="fPrio" data-id="' + p + '" style="background:' + (p <= f.priority ? PC[p] : '#2a2e37') + '"></button>').join('') +
       '</div><span class="plevel" style="color:' + PC[f.priority] + '">' + PL[f.priority] + '</span></div>' +
-      '<div class="frow"><span class="flabel">วันที่กำหนด</span><label class="datebtn' + (f.due ? '' : ' empty') + '">' + (f.due ? thDate(f.due) : 'ไม่ระบุ') +
+      '<div class="frow"><span class="flabel">' + (rec ? 'ครั้งถัดไป' : 'วันที่กำหนด') + '</span><label class="datebtn' + (f.due ? '' : ' empty') + '">' + (f.due ? thDate(f.due) : (rec ? 'อัตโนมัติ' : 'ไม่ระบุ')) +
       '<input id="f-due" type="date" value="' + esc(f.due || '') + '" aria-label="วันที่กำหนด"></label>' +
       (f.due ? '<button class="clr" data-a="fNoDue" aria-label="ไม่ระบุวัน">✕</button>' : '') + '</div>' +
       '<div class="frow"><span class="flabel">ผู้รับผิดชอบ</span><div class="grid" style="flex:1;grid-template-columns:repeat(' + Math.min(3, assignees.length) + ',minmax(0,1fr));gap:6px">' +
       assignees.map(([id, l]) => '<button class="wopt ' + (f.assignee === id ? 'on' : '') + '" data-a="fWho" data-id="' + esc(id) + '">' + esc(l) + '</button>').join('') + '</div></div>' +
+      repeatRows(f) +
       '</div>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
       tags().map(t => '<button class="chip big ' + (f.tags.includes(t.id) ? 'on' : '') + '" data-a="fTag" data-id="' + esc(t.id) + '">#' + esc(t.name) + '</button>').join('') +
       '<button class="chip big" style="border-style:dashed;color:var(--acc-text)" data-a="fNewTag">+ แท็กใหม่</button></div>' +
       '<div class="field"><label for="f-detail">รายละเอียดเพิ่มเติม</label><textarea id="f-detail" class="inp" rows="4">' + esc(f.detail) + '</textarea></div>' +
-      (f.id ? '<button class="btn danger" data-a="delTask">ลบงานนี้ (ใช้เมื่อสร้างผิด)</button>' : '') +
+      (f.recurId ? '<button class="btn danger" data-a="delRecur">ลบงานประจำนี้ (ประวัติเดิมยังอยู่)</button>'
+        : f.id ? '<button class="btn danger" data-a="delTask">ลบงานนี้ (ใช้เมื่อสร้างผิด)</button>' : '') +
       '</div>';
   }
 
@@ -464,13 +544,25 @@
     form = null; $sheet.hidden = true; $sheet.innerHTML = ''; document.body.style.overflow = '';
     render();
   }
-  function openTaskForm(id) {
+  function openTaskForm(id, preset) {
     const t = id ? byId('Tasks', id) : null;
-    openSheet({
-      kind: 'task', id: t ? t.id : null, title: t ? t.title : '', detail: t ? t.detail : '',
-      priority: t ? prio(t) : 1, due: t ? (t.due_date || '') : '', assignee: t ? (t.assignee || 'all') : 'all',
-      tags: t ? splitList(t.tags) : (ui.tag !== 'all' ? [ui.tag] : []), status: t ? (t.status || 'open') : 'open'
-    });
+    const r = t ? recurOf(t) : (preset && preset.recurId ? byId('Recurring', preset.recurId) : null);
+    const src = t || r;
+    const f = {
+      kind: 'task', id: t ? t.id : null, recurId: r ? r.id : null, templateOnly: !t && !!r,
+      title: src ? src.title : '', detail: src ? src.detail : '',
+      priority: src ? prio(src) : 1, due: t ? (t.due_date || '') : '', assignee: src ? (src.assignee || 'all') : 'all',
+      tags: src ? splitList(src.tags) : (ui.tag !== 'all' ? [ui.tag] : []), status: t ? (t.status || 'open') : 'open',
+      rtype: r ? r.rule_type : 'none', days: 7, mday: Number(parseYmd(today()).getDate()), wdays: [parseYmd(today()).getDay()],
+      active: r ? r.active === '1' : true
+    };
+    if (r) {
+      if (r.rule_type === 'days') f.days = Number(r.rule_value) || 1;
+      if (r.rule_type === 'monthday') f.mday = Number(r.rule_value) || 1;
+      if (r.rule_type === 'weekdays') f.wdays = wdSet(r.rule_value);
+    }
+    if (preset && preset.rtype) f.rtype = preset.rtype;
+    openSheet(f);
   }
   function openUserForm(id) {
     const u = id ? byId('Users', id) : null;
@@ -486,12 +578,27 @@
     if (after) after(id);
   }
 
+  function makeInstance(r, due) {
+    save('Tasks', {
+      id: r.id + '_' + due, title: r.title, detail: r.detail, priority: r.priority, assignee: r.assignee, tags: r.tags,
+      due_date: due, recur_id: r.id, status: 'open', done_by: '', done_at: '', deleted: '', created_by: me
+    });
+  }
   function setStatus(id, st) {
+    const t = byId('Tasks', id);
     save('Tasks', {
       id, status: st,
       done_by: st === 'open' ? '' : me,
       done_at: st === 'open' ? '' : new Date().toISOString()
     });
+    const r = recurOf(t);
+    if (!r) return;
+    if (st === 'open') {
+      // คืนสถานะ: ลบรอบถัดไปที่สร้างอัตโนมัติ
+      rows('Tasks').filter(x => x.recur_id === r.id && x.id !== id && !isClosed(x)).forEach(x => remove('Tasks', x.id));
+    } else if (r.active === '1' && !rows('Tasks').some(x => x.recur_id === r.id && x.id !== id && !isClosed(x))) {
+      makeInstance(r, nextDue(r.rule_type, r.rule_value, today(), t.due_date));
+    }
   }
 
   // ---------- การกดปุ่ม ----------
@@ -522,13 +629,36 @@
       captureForm();
       const title = (form.title || '').trim();
       if (!title) { alert('กรุณาใส่ชื่องาน'); return; }
-      const row = {
-        id: form.id || uid(), title, detail: (form.detail || '').trim(), priority: form.priority,
-        due_date: form.due || '', assignee: form.assignee, tags: form.tags
-      };
-      if (!form.id) { row.status = 'open'; row.created_by = me; }
+      const f = form;
+      const common = { title, detail: (f.detail || '').trim(), priority: f.priority, assignee: f.assignee, tags: f.tags };
+      if (f.rtype === 'weekdays' && !f.wdays.length) { alert('กรุณาเลือกวันอย่างน้อย 1 วัน'); return; }
       closeSheet();
-      save('Tasks', row);
+      if (f.rtype !== 'none') {
+        const val = f.rtype === 'days' ? f.days : f.rtype === 'monthday' ? f.mday : f.wdays.slice().sort().join(',');
+        const rid = f.recurId || uid();
+        const tpl = Object.assign({ id: rid, rule_type: f.rtype, rule_value: val, active: f.active ? '1' : '' }, common);
+        if (!f.recurId) tpl.created_by = me;
+        save('Recurring', tpl);
+        const r = byId('Recurring', rid);
+        const due = f.due || firstDue(f.rtype, val, today());
+        if (f.id) save('Tasks', Object.assign({ id: f.id, due_date: due, recur_id: rid }, common));
+        else if (f.active && !openInstance(rid)) makeInstance(r, due);
+      } else {
+        if (f.recurId) remove('Recurring', f.recurId);
+        if (f.id) save('Tasks', Object.assign({ id: f.id, due_date: f.due || '', recur_id: '' }, common));
+        else if (!f.templateOnly) save('Tasks', Object.assign({ id: uid(), due_date: f.due || '', status: 'open', created_by: me }, common));
+      }
+    },
+    fDays: d => { captureForm(); form.days = Math.min(365, Math.max(1, form.days + Number(d.id))); renderSheet(); },
+    fWday: d => { captureForm(); const n = Number(d.id); form.wdays = form.wdays.includes(n) ? form.wdays.filter(x => x !== n) : form.wdays.concat(n); renderSheet(); },
+    fActive: () => { captureForm(); form.active = !form.active; renderSheet(); },
+    addRecur: () => openTaskForm(null, { rtype: 'days' }),
+    editRecur: d => { const inst = openInstance(d.id); if (inst) openTaskForm(inst.id); else openTaskForm(null, { recurId: d.id }); },
+    delRecur: () => {
+      if (!confirm('ลบงานประจำนี้? จะไม่สร้างรอบใหม่อีก (ประวัติที่ทำไปแล้วยังอยู่)')) return;
+      const f = form; closeSheet();
+      remove('Recurring', f.recurId);
+      rows('Tasks').filter(x => x.recur_id === f.recurId && !isClosed(x)).forEach(x => remove('Tasks', x.id));
     },
     delTask: () => { if (confirm('ลบงานนี้ถาวร? (ถ้าแค่ไม่ทำแล้ว ให้กด "ข้าม" แทน)')) { const id = form.id; closeSheet(); remove('Tasks', id); } },
 
@@ -601,7 +731,7 @@
     if (e.target.id === 'f-due' && e.target.showPicker) { try { e.target.showPicker(); } catch (err) { /* iOS เปิดเอง */ } }
   });
   document.addEventListener('change', e => {
-    if (e.target.id === 'f-due') { captureForm(); renderSheet(); }
+    if (e.target.id === 'f-due' || e.target.id === 'f-rtype' || e.target.id === 'f-mday') { captureForm(); renderSheet(); }
   });
 
   // ---------- วาดหน้าจอ ----------
@@ -635,7 +765,7 @@
   }, 30000);
   setInterval(() => { if (!document.hidden && !syncing) scheduleSync(0); }, 60000);
 
-  window.__ft = { get db() { return db; }, get queue() { return queue; }, sync, version: VERSION }; // ไว้ดูตอนแก้ปัญหา
+  window.__ft = { get db() { return db; }, get queue() { return queue; }, sync, firstDue, nextDue, ruleText, version: VERSION }; // ไว้ดูตอนแก้ปัญหา
   render();
   scheduleSync(0);
 })();
