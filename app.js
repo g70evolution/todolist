@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.6.0';
+  const VERSION = '0.7.0';
   const DAY_START_HOUR = 2; // ข้ามวันตอนตี 2
   const TABLES = ['Users', 'Tags', 'Tasks', 'Recurring', 'Projects', 'Subtasks', 'Reviews', 'Practices', 'PracticeLogs'];
   const PC = { 1: '#d1d5db', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
@@ -260,8 +260,8 @@
       '<button class="plus" data-a="addTask" aria-label="เพิ่มงาน">' + ICON.plus + '</button></nav>';
   }
 
-  function filterBar() {
-    const chips = [['all', 'ทั้งหมด']].concat(tags().map(t => [t.id, '#' + t.name]))
+  function filterBar(noTags) {
+    const chips = noTags ? '' : [['all', 'ทั้งหมด']].concat(tags().map(t => [t.id, '#' + t.name]))
       .map(([id, l]) => '<button class="chip ' + (ui.tag === id ? 'on' : '') + '" data-a="tag" data-id="' + esc(id) + '">' + esc(l) + '</button>').join('');
     const w = ui.who || me;
     const opts = users().map(u => [u.id, esc(u.emoji || '🙂'), 'งานของ ' + u.name + ' + ส่วนรวม'])
@@ -337,6 +337,7 @@
         alerts.map(t => '<button class="alert-row" data-a="edit" data-id="' + t.id + '"><span>' + esc(t.title) + '</span><span>' + dueText(t.due_date) + '</span></button>').join('') +
         palerts.map(p => '<button class="alert-row" data-a="openProject" data-id="' + p.id + '"><span>โปรเจค · ' + esc(p.name) + '</span><span>' + cdText(diffDays(p.deadline, td)) + '</span></button>').join('') + '</section>' : '') +
       group('งานที่ต้องทำ', vis.length ? vis.map(taskRow).join('') : emptyBox(open.length ? 'ไม่มีงานตามตัวกรองนี้' : 'ไม่มีงานค้าง เยี่ยมมาก!')) +
+      todayPracticeSection() +
       (doneToday.length ? '<section class="list" style="gap:2px"><h2 class="sec" style="margin-bottom:6px">เสร็จแล้ววันนี้ · แตะเพื่อเปลี่ยนสถานะกลับ</h2>' + doneToday.map(doneRow).join('') + '</section>' : '') +
       '</main>';
   }
@@ -422,10 +423,27 @@
     const dl = p => p.deadline || '9999';
     const active = all.filter(isActiveProj).sort((a, b) => prio(b) - prio(a) || (dl(a) < dl(b) ? -1 : dl(a) > dl(b) ? 1 : 0));
     const closed = all.filter(p => !isActiveProj(p)).sort((a, b) => ((a.status_at || '') < (b.status_at || '') ? 1 : -1));
+    const many = active.length > 2; // ค้างมากกว่า 2 โปรเจค → แสดงงานย่อยค้างไม่เกิน 3 รายการ
     const card = p => {
       const st = projStats(p.id);
       const n = p.deadline ? diffDays(p.deadline, today()) : null;
-      return '<button class="pcard" data-a="openProject" data-id="' + p.id + '">' +
+      const pending = subsOf(p.id).filter(x => x.status !== 'done' && x.status !== 'skip');
+      const shown = many ? pending.slice(0, 3) : pending;
+      const subsHtml = shown.map(x => {
+        const meta = x.due_date ? thDate(x.due_date, false) : (x.assignee ? whoIcon(x.assignee) : '');
+        return '<div class="psub"><button class="ring-btn" style="width:36px;height:40px;margin-left:-8px" data-a="subDone" data-id="' + x.id + '" aria-label="ทำเสร็จ">' +
+          '<span class="ring sm" style="--c:' + PC[prio(x)] + '"></span></button>' +
+          '<button class="psub-t" data-a="openProject" data-id="' + p.id + '">' + esc(x.title) + '</button>' +
+          (meta ? '<span class="small" style="flex:none">' + meta + '</span>' : '') + '</div>';
+      }).join('');
+      const more = pending.length > shown.length
+        ? '<button class="small" style="color:var(--acc-text);padding:4px 0 6px 28px;text-align:left" data-a="openProject" data-id="' + p.id + '">+ อีก ' + (pending.length - shown.length) + ' งานย่อย · แตะเพื่อดูทั้งหมด</button>' : '';
+      const allDone = !pending.length && st.done > 0;
+      const finish = allDone ? '<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:8px 0 6px">' +
+        '<button class="btn" style="height:42px;background:#166534;color:#dcfce7" data-a="cardDone" data-id="' + p.id + '">สำเร็จ</button>' +
+        '<button class="btn soft" style="height:42px;font-size:15px" data-a="cardReview" data-id="' + p.id + '">รีวิว</button></div>' : '';
+      return '<div class="pcard">' +
+        '<button style="display:flex;flex-direction:column;gap:10px;width:100%;text-align:left" data-a="openProject" data-id="' + p.id + '">' +
         '<div style="display:flex;align-items:flex-start;gap:10px;width:100%">' +
         '<span class="dot" style="width:12px;height:12px;margin-top:6px;background:' + PC[prio(p)] + '"></span>' +
         '<div style="flex:1;min-width:0"><div class="title" style="font-weight:600">' + esc(p.name) + '</div>' +
@@ -434,7 +452,9 @@
         (n === null ? '–' : n < 0 ? '-' + (-n) : n) + '</div><div class="small" style="font-size:11px">' +
         (n === null ? 'ไม่กำหนดวัน' : n < 0 ? 'เลยกำหนด (วัน)' : 'วันที่เหลือ') + '</div></div></div>' +
         '<div style="display:flex;align-items:center;gap:10px;width:100%"><div class="pbar-bg"><div style="width:' + st.pct + '%"></div></div>' +
-        '<span style="font-size:13px;font-weight:600;width:40px;text-align:right">' + st.pct + '%</span></div></button>';
+        '<span style="font-size:13px;font-weight:600;width:40px;text-align:right">' + st.pct + '%</span></div></button>' +
+        (subsHtml || more || finish ? '<div class="psubs">' + subsHtml + more + finish + '</div>' : '') +
+        '</div>';
     };
     return '<main class="page nofilter">' +
       '<header class="hdr" style="align-items:center"><div style="flex:1;min-width:0"><h1>โปรเจค</h1><div class="small">เรียงตามความสำคัญ › เวลาที่เหลือ</div></div>' +
@@ -626,6 +646,8 @@
       if (d.id === 'cancel' && !confirm('ยกเลิกโปรเจค "' + p.name + '"? (ยังเก็บไว้ และกลับมาทำต่อได้)')) return;
       save('Projects', { id: p.id, status: d.id, status_at: d.id === 'active' ? '' : new Date().toISOString() });
     },
+    cardDone: d => { const p = byId('Projects', d.id); if (p) save('Projects', { id: p.id, status: 'done', status_at: new Date().toISOString() }); },
+    cardReview: d => { ui.projectId = d.id; openSheet({ kind: 'review', id: null, detail: '', imgs: [], newImgs: [] }); },
     subDone: d => { const s = byId('Subtasks', d.id); setSubStatus(d.id, s.status === 'done' ? 'open' : 'done'); },
     subSkip: d => { const s = byId('Subtasks', d.id); setSubStatus(d.id, s.status === 'skip' ? 'open' : 'skip'); },
     editSub: d => {
@@ -745,6 +767,198 @@
     if (form === f) renderSheet();
   });
 
+  // ---------- ฝึกฝน ----------
+  const PERIOD_LABEL = { day: 'วัน', week: 'สัปดาห์', month: 'เดือน' };
+  const PRAC_EMOJIS = ['💪', '🏃', '🚴', '🏊', '🧘', '🤸', '🏋️', '🚶', '📖', '✍️', '🎸', '🎹', '🗣️', '🧠', '💧', '🥗', '😴', '🧹', '💰', '⭐'];
+  const UNITS = ['ครั้ง', 'นาที', 'กม.', 'หน้า', 'แก้ว', 'ชั่วโมง'];
+  const num = n => { const r = Math.round(Number(n) * 100) / 100; return isNaN(r) ? '0' : String(r); };
+  const mondayOf = s => addDays(s, -((parseYmd(s).getDay() + 6) % 7));
+  function periodKey(s, period) {
+    if (period === 'week') return mondayOf(s);
+    if (period === 'month') return s.slice(0, 7);
+    return s;
+  }
+  function nextKey(k, period) {
+    if (period === 'week') return addDays(k, 7);
+    if (period === 'month') { const y = Number(k.slice(0, 4)), m = Number(k.slice(5, 7)); return m === 12 ? (y + 1) + '-01' : y + '-' + pad(m + 1); }
+    return addDays(k, 1);
+  }
+  function prevKey(k, period) {
+    if (period === 'week') return addDays(k, -7);
+    if (period === 'month') { const y = Number(k.slice(0, 4)), m = Number(k.slice(5, 7)); return m === 1 ? (y - 1) + '-12' : y + '-' + pad(m - 1); }
+    return addDays(k, -1);
+  }
+  const logsOf = id => rows('PracticeLogs').filter(l => l.practice_id === id);
+  function pracStats(p) {
+    const period = p.period || 'day', goal = Number(p.goal) || 1;
+    const sums = {};
+    logsOf(p.id).forEach(l => { const k = periodKey(l.log_date, period); sums[k] = (sums[k] || 0) + (Number(l.value) || 0); });
+    const ok = k => (sums[k] || 0) >= goal;
+    const cur = periodKey(today(), period);
+    const curVal = sums[cur] || 0;
+    const firstOk = Object.keys(sums).filter(k => ok(k) && k <= cur).sort()[0];
+    let done = 0, total = 0;
+    if (firstOk) {
+      for (let k = firstOk; k <= cur; k = nextKey(k, period)) {
+        if (k === cur && !ok(k)) break; // รอบปัจจุบันยังไม่จบ ไม่นับเป็นรอบที่พลาด
+        total++; if (ok(k)) done++;
+        if (total > 5000) break;
+      }
+    }
+    let streak = 0;
+    for (let k = ok(cur) ? cur : prevKey(cur, period); ok(k); k = prevKey(k, period)) { streak++; if (streak > 5000) break; }
+    const n = period === 'day' ? 14 : period === 'week' ? 8 : 6;
+    const dots = [];
+    let k = cur;
+    for (let i = 0; i < n; i++) { dots.unshift({ k, v: sums[k] || 0, ok: ok(k), cur: k === cur }); k = prevKey(k, period); }
+    return { goal, curVal, done: curVal >= goal, pct: Math.min(100, Math.round(curVal / goal * 100)), rate: total ? Math.round(done / total * 100) : null, okCount: done, total, streak, dots };
+  }
+  function quickValues(p) {
+    const vals = [];
+    logsOf(p.id).sort((a, b) => (a.logged_at < b.logged_at ? 1 : -1)).forEach(l => {
+      const v = num(l.value);
+      if (Number(v) > 0 && !vals.includes(v) && vals.length < 3) vals.push(v);
+    });
+    const g = Number(p.goal) || 1;
+    [g / 4, g / 2, g].map(x => num(x >= 1 ? Math.round(x) : x)).forEach(v => { if (vals.length < 3 && Number(v) > 0 && !vals.includes(v)) vals.push(v); });
+    return vals.sort((a, b) => Number(a) - Number(b));
+  }
+  const curLabel = p => p.period === 'week' ? 'สัปดาห์นี้' : p.period === 'month' ? 'เดือนนี้' : 'วันนี้';
+  const streakText = (n, period) => n + ' ' + PERIOD_LABEL[period || 'day'];
+  function passPrac(p) {
+    const w = ui.who || me;
+    if (w === 'A') return true;
+    if (w === 'shared') return false;
+    return p.owner === w;
+  }
+  const practices = () => rows('Practices').filter(p => p.active !== '0').filter(passPrac)
+    .sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
+
+  function pracCard(p) {
+    const s = pracStats(p);
+    const mine = p.owner === me;
+    return '<div class="prac' + (s.done ? ' ok' : '') + '">' +
+      '<div style="display:flex;align-items:center;gap:10px">' +
+      '<span style="font-size:24px" aria-hidden="true">' + esc(p.emoji || '⭐') + '</span>' +
+      '<div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">' +
+      '<span style="font-size:16px;font-weight:500">' + esc(p.name) + (p.owner !== me ? ' <span class="small">' + userEmoji(p.owner) + '</span>' : '') + '</span>' +
+      '<span style="font-size:15px;font-weight:600;color:' + (s.done ? '#4ade80' : 'var(--text)') + ';flex:none">' + num(s.curVal) + '/' + num(s.goal) + ' ' + esc(p.unit || '') + '</span></div>' +
+      '<div class="small">เป้า' + curLabel(p) + (s.streak ? ' · ต่อเนื่อง ' + streakText(s.streak, p.period) : '') + '</div></div></div>' +
+      '<div class="pbar-bg" style="height:6px"><div style="width:' + s.pct + '%;background:' + (s.done ? '#22c55e' : 'var(--acc)') + '"></div></div>' +
+      (mine ? '<div style="display:flex;gap:8px">' + quickValues(p).map(v =>
+        '<button class="qbtn" data-a="pracAdd" data-id="' + p.id + '" data-v="' + v + '">+' + v + '</button>').join('') +
+        '<button class="qbtn" style="flex:0 0 46px;color:var(--mute)" data-a="pracCustom" data-id="' + p.id + '" aria-label="ใส่จำนวนเอง">⋯</button></div>' : '') +
+      '</div>';
+  }
+  function todayPracticeSection() {
+    const list = practices();
+    if (!list.length) return '';
+    const withS = list.map(p => ({ p, d: pracStats(p).done }));
+    const ordered = withS.filter(x => !x.d).concat(withS.filter(x => x.d)).map(x => x.p);
+    return '<section class="list"><h2 class="sec">ฝึกฝน</h2>' + ordered.map(pracCard).join('') + '</section>';
+  }
+
+  function viewTraining() {
+    const list = practices();
+    const w = ui.who || me;
+    const body = list.map(p => {
+      const s = pracStats(p);
+      const open = ui.pracOpen === p.id;
+      const logs = open ? logsOf(p.id).sort((a, b) => (a.logged_at < b.logged_at ? 1 : -1)).slice(0, 15) : [];
+      return '<div class="tcard"><button class="tcard-h" data-a="pracToggle" data-id="' + p.id + '" aria-expanded="' + open + '">' +
+        '<div style="display:flex;align-items:center;gap:10px;width:100%"><span style="font-size:26px" aria-hidden="true">' + esc(p.emoji || '⭐') + '</span>' +
+        '<div style="flex:1;min-width:0"><div style="font-size:16px;font-weight:600">' + esc(p.name) + (p.owner !== me ? ' <span class="small">' + userEmoji(p.owner) + '</span>' : '') + '</div>' +
+        '<div class="small">เป้า ' + num(p.goal) + ' ' + esc(p.unit || '') + ' / ' + PERIOD_LABEL[p.period || 'day'] + '</div></div>' +
+        '<div style="text-align:right;flex:none"><div style="font-size:22px;font-weight:700;line-height:1.1;color:#4ade80">' + (s.rate === null ? '–' : s.rate + '%') + '</div>' +
+        '<div class="small" style="font-size:11px">' + (s.rate === null ? 'ยังไม่เคยครบเป้า' : 'สำเร็จ ' + s.okCount + ' จาก ' + s.total + ' ' + PERIOD_LABEL[p.period || 'day']) + '</div></div></div>' +
+        '<div class="dots">' + s.dots.map(d => '<span title="' + d.k + ': ' + num(d.v) + '" style="background:' + (d.ok ? '#22c55e' : d.v > 0 ? '#3b4f7a' : '#2a2e37') + (d.cur ? ';outline:2px solid #4f8cff;outline-offset:1px' : '') + '"></span>').join('') + '</div>' +
+        '<div style="display:flex;justify-content:space-between;width:100%" class="small"><span>' + s.dots.length + ' ' + PERIOD_LABEL[p.period || 'day'] + 'ล่าสุด · ' + curLabel(p) + ' ' + num(s.curVal) + '/' + num(s.goal) + '</span>' +
+        '<span style="color:#fdba74">ต่อเนื่อง ' + streakText(s.streak, p.period) + '</span></div></button>' +
+        (open ? '<div class="tcard-b">' + (p.detail ? '<div class="small" style="white-space:pre-wrap">' + esc(p.detail) + '</div>' : '') +
+          '<div class="small">บันทึกล่าสุด · แตะ "แก้" หรือ "ลบ" ถ้าบันทึกผิด</div>' +
+          (logs.length ? logs.map(l => '<div class="logrow"><span class="small" style="width:118px;flex:none">' + thDate(l.log_date, false) + ' ' + timeText(l.logged_at || l.created_at) + '</span>' +
+            '<strong style="flex:1">+' + num(l.value) + ' ' + esc(p.unit || '') + '</strong>' +
+            '<button class="skip" style="height:32px" data-a="logEdit" data-id="' + l.id + '">แก้</button>' +
+            '<button class="skip" style="height:32px;color:#fca5a5;border-color:#5c1d22" data-a="logDel" data-id="' + l.id + '">ลบ</button></div>').join('') : '<div class="small">ยังไม่มีบันทึก</div>') +
+          (p.owner === me ? '<div style="display:flex;gap:8px;margin-top:4px">' + quickValues(p).map(v => '<button class="qbtn" data-a="pracAdd" data-id="' + p.id + '" data-v="' + v + '">+' + v + '</button>').join('') +
+            '<button class="qbtn" style="flex:0 0 46px;color:var(--mute)" data-a="pracCustom" data-id="' + p.id + '" aria-label="ใส่จำนวนเอง">⋯</button></div>' : '') +
+          '<button class="btn soft" style="align-self:flex-start;margin-top:4px" data-a="editPrac" data-id="' + p.id + '">แก้ไขรายการนี้</button></div>' : '') +
+        '</div>';
+    }).join('');
+    return '<main class="page">' +
+      '<header class="hdr" style="align-items:center"><div style="flex:1;min-width:0"><h1>ฝึกฝน</h1><div class="small">แสดง: ' + (w === 'A' ? 'ทุกคน' : w === 'shared' ? 'งานส่วนรวม (ฝึกฝนเป็นของแต่ละคน)' : 'ของ ' + userEmoji(w)) + '</div></div>' +
+      '<div style="display:flex;align-items:center;gap:6px;flex:none">' + syncPill() + '<button class="btn soft" data-a="addPrac">+ ฝึกฝน</button></div></header>' +
+      (body || emptyBox(w === 'shared' ? 'ฝึกฝนเป็นของแต่ละคน เลือกไอคอนคนด้านล่างเพื่อดู' : 'ยังไม่มีรายการฝึกฝน กด "+ ฝึกฝน" เพื่อเพิ่ม')) +
+      '</main>';
+  }
+
+  function sheetPrac() {
+    const f = form;
+    const seg = (a, opts, cur) => '<div class="grid" style="flex:1;grid-template-columns:repeat(' + opts.length + ',minmax(0,1fr));gap:6px;padding:6px 0">' +
+      opts.map(([k, l]) => '<button class="wopt ' + (cur === k ? 'on' : '') + '" data-a="' + a + '" data-id="' + esc(k) + '">' + esc(l) + '</button>').join('') + '</div>';
+    return sheetTop(f.id ? 'แก้ไขฝึกฝน' : 'ฝึกฝนใหม่', 'savePrac') + '<div class="form">' +
+      '<div style="display:flex;gap:10px;align-items:flex-end"><span class="av" style="width:56px;height:56px;font-size:32px">' + esc(f.emoji) + '</span>' +
+      '<div class="field" style="flex:1"><label for="f-title">ชื่อรายการ</label><input id="f-title" class="inp" value="' + esc(f.title) + '" placeholder="เช่น วิดพื้น" autocomplete="off"></div></div>' +
+      '<div class="emojis" style="grid-template-columns:repeat(10,1fr)">' + PRAC_EMOJIS.map(e => '<button class="' + (f.emoji === e ? 'on' : '') + '" style="font-size:20px" data-a="pEmoji" data-id="' + e + '">' + e + '</button>').join('') + '</div>' +
+      '<div class="fbox">' +
+      '<div class="frow"><span class="flabel">รอบ</span>' + seg('pPeriod', [['day', 'รายวัน'], ['week', 'รายสัปดาห์'], ['month', 'รายเดือน']], f.period) + '</div>' +
+      '<div class="frow"><span class="flabel">เป้าหมาย</span><input id="p-goal" class="inp" style="height:40px;flex:1;font-size:16px" type="number" inputmode="decimal" min="0" step="any" value="' + esc(f.goal) + '">' +
+      '<input id="p-unit" class="inp" style="height:40px;width:96px;font-size:16px" value="' + esc(f.unit) + '" placeholder="หน่วย"></div>' +
+      '<div class="frow" style="min-height:48px"><span class="flabel"></span><div style="display:flex;gap:6px;flex-wrap:wrap;flex:1;padding:4px 0">' +
+      UNITS.map(u => '<button class="chip ' + (f.unit === u ? 'on' : '') + '" data-a="pUnit" data-id="' + u + '">' + u + '</button>').join('') + '</div></div>' +
+      '<div class="frow"><span class="flabel">เจ้าของ</span>' + seg('pOwner', users().map(u => [u.id, (u.emoji || '🙂') + ' ' + u.name]), f.owner) + '</div>' +
+      '</div>' +
+      '<div class="field"><label for="f-detail">รายละเอียด</label><textarea id="f-detail" class="inp" rows="3">' + esc(f.detail) + '</textarea></div>' +
+      (f.id ? '<button class="btn danger" data-a="delPrac">ลบรายการนี้ (บันทึกเดิมจะไม่แสดงอีก)</button>' : '') + '</div>';
+  }
+
+  function addLog(pid, v) {
+    const p = byId('Practices', pid);
+    const n = Number(v);
+    if (!p || !(n > 0)) return;
+    save('PracticeLogs', { id: uid(), practice_id: pid, user_id: p.owner || me, value: num(n), log_date: today(), logged_at: new Date().toISOString() });
+  }
+
+  const trainingActions = {
+    pracAdd: d => addLog(d.id, d.v),
+    pracCustom: d => {
+      const p = byId('Practices', d.id);
+      const v = prompt('บันทึก ' + p.name + ' เพิ่มกี่ ' + (p.unit || '') + '?');
+      if (v === null) return;
+      const n = Number(String(v).replace(',', '.'));
+      if (!(n > 0)) { alert('กรุณาใส่ตัวเลขมากกว่า 0'); return; }
+      addLog(d.id, n);
+    },
+    pracToggle: d => { ui.pracOpen = ui.pracOpen === d.id ? null : d.id; render(); },
+    logEdit: d => {
+      const l = byId('PracticeLogs', d.id);
+      const v = prompt('แก้จำนวน (ใส่ 0 เพื่อลบ)', num(l.value));
+      if (v === null) return;
+      const n = Number(String(v).replace(',', '.'));
+      if (isNaN(n) || n < 0) { alert('กรุณาใส่ตัวเลข'); return; }
+      if (n === 0) remove('PracticeLogs', l.id); else save('PracticeLogs', { id: l.id, value: num(n) });
+    },
+    logDel: d => { const l = byId('PracticeLogs', d.id); if (l && confirm('ลบบันทึก +' + num(l.value) + ' ?')) remove('PracticeLogs', l.id); },
+    addPrac: () => openSheet({ kind: 'prac', id: null, title: '', emoji: '💪', detail: '', period: 'day', goal: '', unit: 'ครั้ง', owner: me }),
+    editPrac: d => {
+      const p = byId('Practices', d.id);
+      openSheet({ kind: 'prac', id: p.id, title: p.name, emoji: p.emoji || '⭐', detail: p.detail, period: p.period || 'day', goal: p.goal, unit: p.unit, owner: p.owner || me });
+    },
+    pEmoji: d => { captureForm(); form.emoji = d.id; renderSheet(); },
+    pPeriod: d => { captureForm(); form.period = d.id; renderSheet(); },
+    pUnit: d => { captureForm(); form.unit = d.id; renderSheet(); },
+    pOwner: d => { captureForm(); form.owner = d.id; renderSheet(); },
+    savePrac: () => {
+      captureForm();
+      const f = form, name = (f.title || '').trim(), goal = Number(String(f.goal).replace(',', '.'));
+      if (!name) { alert('กรุณาใส่ชื่อรายการ'); return; }
+      if (!(goal > 0)) { alert('กรุณาใส่เป้าหมายเป็นตัวเลขมากกว่า 0'); return; }
+      closeSheet();
+      save('Practices', { id: f.id || uid(), name, emoji: f.emoji, detail: (f.detail || '').trim(), period: f.period, goal: num(goal), unit: (f.unit || '').trim(), owner: f.owner, active: '1' });
+    },
+    delPrac: () => { if (confirm('ลบรายการฝึกฝนนี้?')) { const id = form.id; closeSheet(); remove('Practices', id); } }
+  };
+
   // ---------- หน้า: ตั้งค่า ----------
   function viewSettings() {
     return '<main class="page nofilter">' +
@@ -800,6 +1014,8 @@
       if (v('f-due') !== undefined) form.due = v('f-due');
       if (v('f-rtype') !== undefined) form.rtype = v('f-rtype');
       if (v('f-mday') !== undefined) form.mday = Number(v('f-mday')) || 1;
+      if (v('p-goal') !== undefined) form.goal = v('p-goal');
+      if (v('p-unit') !== undefined) form.unit = v('p-unit');
     } else if (form.kind === 'user') {
       if (v('u-name') !== undefined) form.name = v('u-name');
       if (v('u-emoji') !== undefined && v('u-emoji').trim()) form.emoji = v('u-emoji').trim();
@@ -877,7 +1093,7 @@
   function renderSheet() {
     if (!form) return;
     const y = document.getElementById('sheet').scrollTop;
-    $sheet.innerHTML = ({ task: sheetTask, user: sheetUser, project: sheetProject, sub: sheetSub, review: sheetReview })[form.kind]();
+    $sheet.innerHTML = ({ task: sheetTask, user: sheetUser, project: sheetProject, sub: sheetSub, review: sheetReview, prac: sheetPrac })[form.kind]();
     $sheet.scrollTop = y;
   }
   function openSheet(f) {
@@ -1064,7 +1280,7 @@
     }
   };
 
-  Object.assign(actions, projectActions);
+  Object.assign(actions, projectActions, trainingActions);
 
   document.addEventListener('click', e => {
     if (ui.whoOpen && !e.target.closest('.whopop, [data-a="whoToggle"]')) {
@@ -1098,18 +1314,18 @@
       case 'tasks': html = viewTasks(); break;
       case 'projects': html = viewProjects(); break;
       case 'project': html = viewProject(); break;
-      case 'training': html = viewSoon('ฝึกฝน', 'ขั้นที่ 7'); break;
+      case 'training': html = viewTraining(); break;
       case 'settings': html = viewSettings(); break;
       default: html = viewToday();
     }
-    const withFilter = ui.view === 'today' || ui.view === 'tasks';
+    const withFilter = ui.view === 'today' || ui.view === 'tasks' || ui.view === 'training';
     // เก็บข้อความที่กำลังพิมพ์ไว้ ไม่ให้หายตอนวาดหน้าใหม่
     const keep = {};
     $app.querySelectorAll('input[id]').forEach(el => { if (el.type !== 'file') keep[el.id] = el.value; });
     const ae = document.activeElement;
     const focusId = ui.refocus || (ae && ae.id && $app.contains(ae) ? ae.id : null);
     ui.refocus = null;
-    $app.innerHTML = html + (withFilter ? filterBar() : '') + navBar();
+    $app.innerHTML = html + (withFilter ? filterBar(ui.view === 'training') : '') + navBar();
     Object.keys(keep).forEach(id => { const el = document.getElementById(id); if (el && !el.value && id !== 'sub-add-x') el.value = keep[id]; });
     if (focusId) { const el = document.getElementById(focusId); if (el) el.focus({ preventScroll: true }); }
   }

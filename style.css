@@ -167,3 +167,21 @@ button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .thumb.add { display: flex; align-items: center; justify-content: center; border: 1px dashed var(--line); background: transparent; color: var(--acc-text); font-size: 14px; position: relative; }
 .thumb.add input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
 html, body { overflow-x: hidden; }
+
+/* v0.6.1 งานย่อยค้างบนการ์ดโปรเจค */
+.pcard { padding-bottom: 8px; }
+.psubs { display: flex; flex-direction: column; border-top: 1px solid #262b34; padding-top: 2px; width: 100%; }
+.psub { display: flex; align-items: center; gap: 4px; min-height: 40px; }
+.psub-t { flex: 1; min-width: 0; font-size: 14px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 8px 0; }
+
+/* v0.7.0 ฝึกฝน */
+.prac { background: var(--card); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.prac.ok { opacity: .62; }
+.qbtn { flex: 1; height: 40px; border-radius: 10px; background: var(--card2); color: var(--text); font-size: 15px; font-weight: 500; }
+.qbtn:active { background: #2f3644; }
+.tcard { background: var(--card); border-radius: 14px; display: flex; flex-direction: column; }
+.tcard-h { display: flex; flex-direction: column; gap: 10px; padding: 14px; width: 100%; text-align: left; }
+.tcard-b { border-top: 1px solid #262b34; padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 8px; }
+.dots { display: flex; gap: 4px; width: 100%; }
+.dots span { flex: 1; height: 14px; border-radius: 3px; }
+.logrow { display: flex; align-items: center; gap: 8px; font-size: 14px; }
