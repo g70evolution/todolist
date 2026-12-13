@@ -216,3 +216,14 @@ body { min-height: 100%; overflow-x: clip; }
 .qa { width: 42px; height: 38px; flex: none; border-radius: 9px; background: rgba(255,255,255,.08); color: var(--text); font-size: 14px; font-weight: 600; }
 .qa:active { background: rgba(255,255,255,.16); }
 .qa.more { width: 28px; background: transparent; color: var(--mute); font-size: 16px; }
+
+/* v0.8.3 ย้ายลำดับฝึกฝน */
+.tcard { transition: transform .15s; position: relative; }
+.tcard.dragging { transition: none; z-index: 3; box-shadow: 0 8px 24px rgba(0,0,0,.55); background: #232833; }
+.tgrip { height: auto; min-height: 44px; width: 28px; padding-left: 4px; }
+.page > .tcard + .tcard { margin-top: 0; }
+
+/* v0.8.3 ย้ายลำดับฝึกฝน */
+.tcard { transition: transform .15s; position: relative; }
+.tcard.dragging { transition: none; z-index: 3; box-shadow: 0 8px 24px rgba(0,0,0,.55); background: #232833; }
+.tgrip { height: auto; min-height: 44px; width: 28px; padding-left: 4px; }

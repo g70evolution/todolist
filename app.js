@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.8.2';
+  const VERSION = '0.8.3';
   const DAY_START_HOUR = 2; // ข้ามวันตอนตี 2
   const TABLES = ['Users', 'Tags', 'Tasks', 'Recurring', 'Projects', 'Subtasks', 'Reviews', 'Practices', 'PracticeLogs'];
   const PC = { 1: '#d1d5db', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
@@ -704,13 +704,13 @@
   document.addEventListener('pointerdown', e => {
     const g = e.target.closest('[data-grip]');
     if (!g) return;
-    const row = g.closest('.subrow'), list = row && row.parentElement;
+    const row = g.closest('[data-sid]'), list = row && row.parentElement;
     if (!list) return;
     e.preventDefault();
-    const items = Array.from(list.querySelectorAll('.subrow'));
+    const items = Array.from(list.children).filter(el => el.dataset && el.dataset.sid);
     const rects = items.map(el => el.getBoundingClientRect());
     const step = items.length > 1 ? rects[1].top - rects[0].top : rects[0].height;
-    drag = { row, items, rects, step, from: items.indexOf(row), to: items.indexOf(row), startY: e.clientY };
+    drag = { row, items, rects, step, from: items.indexOf(row), to: items.indexOf(row), startY: e.clientY, table: g.dataset.table || 'Subtasks' };
     row.classList.add('dragging');
     try { g.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   });
@@ -744,7 +744,16 @@
       const ids = d.items.map(el => el.dataset.sid);
       const [moved] = ids.splice(d.from, 1);
       ids.splice(d.to, 0, moved);
-      ids.forEach((id, i) => { const s = byId('Subtasks', id); if (s && Number(s.sort) !== i + 1) save('Subtasks', { id, sort: i + 1 }); });
+      if (d.table === 'Practices') {
+        // ลำดับใหม่ของรายการที่เห็น แทรกกลับเข้าไปในลำดับของทุกรายการ (รวมของคนอื่นที่ซ่อนอยู่)
+        const all = rows('Practices').sort(pracOrder).map(x => x.id);
+        const visible = new Set(ids);
+        let k = 0;
+        const merged = all.map(id => visible.has(id) ? ids[k++] : id);
+        merged.forEach((id, i) => { const x = byId('Practices', id); if (x && Number(x.sort) !== i + 1) save('Practices', { id, sort: i + 1 }); });
+      } else {
+        ids.forEach((id, i) => { const x = byId(d.table, id); if (x && Number(x.sort) !== i + 1) save(d.table, { id, sort: i + 1 }); });
+      }
     }
     render();
   }
@@ -835,8 +844,11 @@
     if (w === 'shared') return false;
     return p.owner === w;
   }
-  const practices = () => rows('Practices').filter(p => p.active !== '0').filter(passPrac)
-    .sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
+  function pracOrder(a, b) {
+    const sa = Number(a.sort) || 1e9, sb = Number(b.sort) || 1e9;
+    return sa - sb || (a.created_at < b.created_at ? -1 : 1);
+  }
+  const practices = () => rows('Practices').filter(p => p.active !== '0').filter(passPrac).sort(pracOrder);
 
   function pracCard(p) {
     const s = pracStats(p);
@@ -867,7 +879,9 @@
       const s = pracStats(p);
       const open = ui.pracOpen === p.id;
       const logs = open ? logsOf(p.id).sort((a, b) => (a.logged_at < b.logged_at ? 1 : -1)).slice(0, 15) : [];
-      return '<div class="tcard"><button class="tcard-h" data-a="pracToggle" data-id="' + p.id + '" aria-expanded="' + open + '">' +
+      return '<div class="tcard" data-sid="' + p.id + '"><div style="display:flex;align-items:stretch">' +
+        '<span class="grip tgrip" data-grip="' + p.id + '" data-table="Practices" aria-label="ลากเพื่อย้ายลำดับ">' + GRIP + '</span>' +
+        '<button class="tcard-h" style="padding-left:2px" data-a="pracToggle" data-id="' + p.id + '" aria-expanded="' + open + '">' +
         '<div style="display:flex;align-items:center;gap:10px;width:100%"><span style="font-size:26px" aria-hidden="true">' + esc(p.emoji || '⭐') + '</span>' +
         '<div style="flex:1;min-width:0"><div style="font-size:16px;font-weight:600">' + esc(p.name) + (p.owner !== me ? ' <span class="small">' + userEmoji(p.owner) + '</span>' : '') + '</div>' +
         '<div class="small">เป้า ' + num(p.goal) + ' ' + esc(p.unit || '') + ' / ' + PERIOD_LABEL[p.period || 'day'] + '</div></div>' +
@@ -875,7 +889,7 @@
         '<div class="small" style="font-size:11px">' + (s.rate === null ? 'ยังไม่เคยครบเป้า' : 'สำเร็จ ' + s.okCount + ' จาก ' + s.total + ' ' + PERIOD_LABEL[p.period || 'day']) + '</div></div></div>' +
         '<div class="dots">' + s.dots.map(d => '<span title="' + d.k + ': ' + num(d.v) + '" style="background:' + (d.ok ? '#22c55e' : d.v > 0 ? '#3b4f7a' : '#2a2e37') + (d.cur ? ';outline:2px solid #4f8cff;outline-offset:1px' : '') + '"></span>').join('') + '</div>' +
         '<div style="display:flex;justify-content:space-between;width:100%" class="small"><span>' + s.dots.length + ' ' + PERIOD_LABEL[p.period || 'day'] + 'ล่าสุด · ' + curLabel(p) + ' ' + num(s.curVal) + '/' + num(s.goal) + '</span>' +
-        '<span style="color:#fdba74">ต่อเนื่อง ' + streakText(s.streak, p.period) + '</span></div></button>' +
+        '<span style="color:#fdba74">ต่อเนื่อง ' + streakText(s.streak, p.period) + '</span></div></button></div>' +
         (open ? '<div class="tcard-b">' + (p.detail ? '<div class="small" style="white-space:pre-wrap">' + esc(p.detail) + '</div>' : '') +
           '<div class="small">บันทึกล่าสุด · แตะ "แก้" หรือ "ลบ" ถ้าบันทึกผิด</div>' +
           (logs.length ? logs.map(l => '<div class="logrow"><span class="small" style="width:118px;flex:none">' + thDate(l.log_date, false) + ' ' + timeText(l.logged_at || l.created_at) + '</span>' +
@@ -888,7 +902,7 @@
         '</div>';
     }).join('');
     return '<main class="page">' +
-      '<header class="hdr" style="align-items:center"><div style="flex:1;min-width:0"><h1>ฝึกฝน</h1><div class="small">แสดง: ' + (w === 'A' ? 'ทุกคน' : w === 'shared' ? 'งานส่วนรวม (ฝึกฝนเป็นของแต่ละคน)' : 'ของ ' + userEmoji(w)) + '</div></div>' +
+      '<header class="hdr" style="align-items:center"><div style="flex:1;min-width:0"><h1>ฝึกฝน</h1><div class="small">กดค้างที่ ⠿ แล้วลากเพื่อย้ายลำดับ · แสดง: ' + (w === 'A' ? 'ทุกคน' : w === 'shared' ? 'งานส่วนรวม (ฝึกฝนเป็นของแต่ละคน)' : 'ของ ' + userEmoji(w)) + '</div></div>' +
       '<div style="display:flex;align-items:center;gap:6px;flex:none">' + syncPill() + '<button class="btn soft" data-a="addPrac">+ ฝึกฝน</button></div></header>' +
       (body || emptyBox(w === 'shared' ? 'ฝึกฝนเป็นของแต่ละคน เลือกไอคอนคนด้านล่างเพื่อดู' : 'ยังไม่มีรายการฝึกฝน กด "+ ฝึกฝน" เพื่อเพิ่ม')) +
       '</main>';
@@ -958,7 +972,7 @@
       if (!name) { alert('กรุณาใส่ชื่อรายการ'); return; }
       if (!(goal > 0)) { alert('กรุณาใส่เป้าหมายเป็นตัวเลขมากกว่า 0'); return; }
       closeSheet();
-      save('Practices', { id: f.id || uid(), name, emoji: f.emoji, detail: (f.detail || '').trim(), period: f.period, goal: num(goal), unit: (f.unit || '').trim(), owner: f.owner, active: '1' });
+      save('Practices', Object.assign(f.id ? {} : { sort: rows('Practices').length + 1 }, { id: f.id || uid(), name, emoji: f.emoji, detail: (f.detail || '').trim(), period: f.period, goal: num(goal), unit: (f.unit || '').trim(), owner: f.owner, active: '1' }));
     },
     delPrac: () => { if (confirm('ลบรายการฝึกฝนนี้?')) { const id = form.id; closeSheet(); remove('Practices', id); } }
   };
