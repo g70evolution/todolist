@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.5.0';
+  const VERSION = '0.6.0';
   const DAY_START_HOUR = 2; // ข้ามวันตอนตี 2
   const TABLES = ['Users', 'Tags', 'Tasks', 'Recurring', 'Projects', 'Subtasks', 'Reviews', 'Practices', 'PracticeLogs'];
   const PC = { 1: '#d1d5db', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
@@ -255,7 +255,7 @@
   }
 
   function navBar() {
-    const b = (v, label) => '<button class="' + (ui.view === v ? 'on' : '') + '" data-a="nav" data-v="' + v + '">' + ICON[v] + label + '</button>';
+    const b = (v, label) => '<button class="' + (ui.view === v || (v === 'projects' && ui.view === 'project') ? 'on' : '') + '" data-a="nav" data-v="' + v + '">' + ICON[v] + label + '</button>';
     return '<nav class="nav">' + b('today', 'วันนี้') + b('tasks', 'งาน') + b('projects', 'โปรเจค') + b('training', 'ฝึกฝน') +
       '<button class="plus" data-a="addTask" aria-label="เพิ่มงาน">' + ICON.plus + '</button></nav>';
   }
@@ -328,12 +328,14 @@
       .sort((a, b) => (a.done_at < b.done_at ? 1 : -1));
     const alerts = all.filter(t => !isClosed(t) && prio(t) === 4 && t.due_date && diffDays(t.due_date, td) <= 7)
       .sort((a, b) => (a.due_date < b.due_date ? -1 : 1));
+    const palerts = projAlerts().sort((a, b) => (a.deadline < b.deadline ? -1 : 1));
 
     return '<main class="page">' +
       '<header class="hdr"><div><h1>' + thDate(td) + '</h1><div class="sub">ค้าง ' + vis.length + ' · สำเร็จ ' + doneToday.filter(t => t.status === 'done').length + '</div><div class="small">แสดง: ' + filterName() + '</div></div>' +
       '<div style="display:flex;align-items:center;gap:2px">' + syncPill() + '<button class="icon-btn" data-a="nav" data-v="settings" aria-label="ตั้งค่า">' + ICON.gear + '</button></div></header>' +
-      (alerts.length ? '<section class="alert"><h3>⚠ งานสำคัญ (ระดับ 4) ภายใน 7 วัน</h3>' +
-        alerts.map(t => '<button class="alert-row" data-a="edit" data-id="' + t.id + '"><span>' + esc(t.title) + '</span><span>' + dueText(t.due_date) + '</span></button>').join('') + '</section>' : '') +
+      (alerts.length || palerts.length ? '<section class="alert"><h3>⚠ งานสำคัญ (ระดับ 4) ภายใน 7 วัน</h3>' +
+        alerts.map(t => '<button class="alert-row" data-a="edit" data-id="' + t.id + '"><span>' + esc(t.title) + '</span><span>' + dueText(t.due_date) + '</span></button>').join('') +
+        palerts.map(p => '<button class="alert-row" data-a="openProject" data-id="' + p.id + '"><span>โปรเจค · ' + esc(p.name) + '</span><span>' + cdText(diffDays(p.deadline, td)) + '</span></button>').join('') + '</section>' : '') +
       group('งานที่ต้องทำ', vis.length ? vis.map(taskRow).join('') : emptyBox(open.length ? 'ไม่มีงานตามตัวกรองนี้' : 'ไม่มีงานค้าง เยี่ยมมาก!')) +
       (doneToday.length ? '<section class="list" style="gap:2px"><h2 class="sec" style="margin-bottom:6px">เสร็จแล้ววันนี้ · แตะเพื่อเปลี่ยนสถานะกลับ</h2>' + doneToday.map(doneRow).join('') + '</section>' : '') +
       '</main>';
@@ -398,6 +400,351 @@
       emptyBox('ส่วนนี้จะเปิดใช้ใน' + step + ' ค่ะ') + '</main>';
   }
 
+  // ---------- โปรเจค ----------
+  const GRIP = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="18" r="1.8"/><circle cx="15" cy="18" r="1.8"/></svg>';
+  const isActiveProj = p => !p.status || p.status === 'active';
+  const subsOf = pid => rows('Subtasks').filter(s => s.project_id === pid)
+    .sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0) || (a.created_at < b.created_at ? -1 : 1));
+  function projStats(pid) {
+    const s = subsOf(pid);
+    const total = s.filter(x => x.status !== 'skip').length;
+    const done = s.filter(x => x.status === 'done').length;
+    return { done, total, pct: total ? Math.round(done / total * 100) : 0 };
+  }
+  function cdText(n) { return n < 0 ? 'เลยกำหนด ' + (-n) + ' วัน' : n === 0 ? 'วันนี้' : 'อีก ' + n + ' วัน'; }
+  function projAlerts() {
+    const td = today();
+    return rows('Projects').filter(p => isActiveProj(p) && prio(p) === 4 && p.deadline && diffDays(p.deadline, td) <= 7);
+  }
+
+  function viewProjects() {
+    const all = rows('Projects');
+    const dl = p => p.deadline || '9999';
+    const active = all.filter(isActiveProj).sort((a, b) => prio(b) - prio(a) || (dl(a) < dl(b) ? -1 : dl(a) > dl(b) ? 1 : 0));
+    const closed = all.filter(p => !isActiveProj(p)).sort((a, b) => ((a.status_at || '') < (b.status_at || '') ? 1 : -1));
+    const card = p => {
+      const st = projStats(p.id);
+      const n = p.deadline ? diffDays(p.deadline, today()) : null;
+      return '<button class="pcard" data-a="openProject" data-id="' + p.id + '">' +
+        '<div style="display:flex;align-items:flex-start;gap:10px;width:100%">' +
+        '<span class="dot" style="width:12px;height:12px;margin-top:6px;background:' + PC[prio(p)] + '"></span>' +
+        '<div style="flex:1;min-width:0"><div class="title" style="font-weight:600">' + esc(p.name) + '</div>' +
+        '<div class="small">งานย่อย ' + st.done + '/' + st.total + ' · ' + whoIcon(p.assignee) + '</div></div>' +
+        '<div style="text-align:right;flex:none"><div class="pdays" style="color:' + (n !== null && n <= 7 ? '#f87171' : 'var(--text)') + '">' +
+        (n === null ? '–' : n < 0 ? '-' + (-n) : n) + '</div><div class="small" style="font-size:11px">' +
+        (n === null ? 'ไม่กำหนดวัน' : n < 0 ? 'เลยกำหนด (วัน)' : 'วันที่เหลือ') + '</div></div></div>' +
+        '<div style="display:flex;align-items:center;gap:10px;width:100%"><div class="pbar-bg"><div style="width:' + st.pct + '%"></div></div>' +
+        '<span style="font-size:13px;font-weight:600;width:40px;text-align:right">' + st.pct + '%</span></div></button>';
+    };
+    return '<main class="page nofilter">' +
+      '<header class="hdr" style="align-items:center"><div style="flex:1;min-width:0"><h1>โปรเจค</h1><div class="small">เรียงตามความสำคัญ › เวลาที่เหลือ</div></div>' +
+      '<div style="display:flex;align-items:center;gap:6px;flex:none">' + syncPill() + '<button class="btn soft" data-a="addProject">+ โปรเจค</button></div></header>' +
+      group('กำลังทำ', active.length ? active.map(card).join('') : emptyBox('ยังไม่มีโปรเจค กด "+ โปรเจค" เพื่อเริ่ม')) +
+      (closed.length ? group('จบแล้ว · แตะเพื่อดูหรือเปลี่ยนสถานะกลับ', closed.map(p => {
+        const st = projStats(p.id);
+        const done = p.status === 'done';
+        return '<button class="row" data-a="openProject" data-id="' + p.id + '" style="background:#15181e;color:var(--mute)">' +
+          '<span class="pbadge" style="background:' + (done ? '#14532d' : '#2f3440') + ';color:' + (done ? '#86efac' : '#cbd5e1') + '">' + (done ? 'สำเร็จ' : 'ยกเลิก') + '</span>' +
+          '<span class="main' + (done ? '' : ' strike') + '" style="font-size:15px">' + esc(p.name) + '</span><span class="r">' + st.pct + '%</span></button>';
+      }).join('')) : '') +
+      '</main>';
+  }
+
+  function subRow(s) {
+    const c = PC[prio(s)];
+    const done = s.status === 'done', skip = s.status === 'skip';
+    const meta = [];
+    if (s.due_date) meta.push('<span>' + thDate(s.due_date, false) + ' · ' + dueText(s.due_date) + '</span>');
+    if (s.assignee) meta.push('<span>' + whoIcon(s.assignee) + '</span>');
+    if (s.detail) meta.push('<span class="detail">' + esc(String(s.detail).replace(/\s+/g, ' ')) + '</span>');
+    return '<div class="subrow" data-sid="' + s.id + '">' +
+      '<span class="grip" data-grip="' + s.id + '" aria-label="ลากเพื่อย้ายลำดับ">' + GRIP + '</span>' +
+      '<button class="ring-btn" data-a="subDone" data-id="' + s.id + '" aria-label="ทำเสร็จ"><span class="ring" style="--c:' + c + ';' +
+      (done ? 'background:' + c + ';display:flex;align-items:center;justify-content:center;color:#0f1115;font-size:13px;font-weight:700' : '') + '">' + (done ? '✓' : '') + '</span></button>' +
+      '<button class="body" data-a="editSub" data-id="' + s.id + '" style="opacity:' + (done || skip ? '.55' : '1') + '">' +
+      '<div class="title' + (skip ? ' strike' : '') + '" style="font-size:15px">' + esc(s.title) + '</div>' +
+      (meta.length ? '<div class="meta clamp">' + meta.join('') + '</div>' : '') + '</button>' +
+      '<button class="skip" data-a="subSkip" data-id="' + s.id + '">' + (skip ? 'คืน' : 'ข้าม') + '</button></div>';
+  }
+
+  function viewProject() {
+    const p = byId('Projects', ui.projectId);
+    if (!p || p.deleted === '1') { ui.view = 'projects'; return viewProjects(); }
+    const st = projStats(p.id);
+    const n = p.deadline ? diffDays(p.deadline, today()) : null;
+    const subs = subsOf(p.id);
+    const reviews = rows('Reviews').filter(r => r.project_id === p.id).sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+    const status = p.status || 'active';
+    const statusText = { active: 'กำลังทำ', done: 'สำเร็จแล้ว', cancel: 'ยกเลิกแล้ว' }[status];
+    return '<main class="page nofilter">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin:-6px 0 -8px">' +
+      '<button class="icon-btn" data-a="nav" data-v="projects" style="color:var(--acc-text);width:auto;gap:2px;margin-left:-6px">' + ICON.back + 'โปรเจค</button>' +
+      '<div style="display:flex;align-items:center;gap:6px">' + syncPill() + '<button class="skip" data-a="editProject" data-id="' + p.id + '">แก้ไข</button></div></div>' +
+      '<header style="display:flex;flex-direction:column;gap:8px">' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pbadge" style="background:#232833;color:' + PC[prio(p)] + '">' + PL[prio(p)] + ' · ' + prio(p) + '</span>' +
+      '<span class="small">' + statusText + ' · ' + whoIcon(p.assignee) + '</span></div>' +
+      '<h1 style="margin:0;font-size:24px;line-height:1.3' + (status === 'cancel' ? ';text-decoration:line-through;color:var(--mute)' : '') + '">' + esc(p.name) + '</h1>' +
+      (p.detail ? '<p style="margin:0;font-size:14px;color:#b4bac3;line-height:1.55;white-space:pre-wrap">' + esc(p.detail) + '</p>' : '') + '</header>' +
+      '<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">' +
+      '<div class="stat"><div class="small">ความคืบหน้า</div><div class="big">' + st.pct + '%</div><div class="small">เสร็จ ' + st.done + '/' + st.total + ' (ไม่นับที่ข้าม)</div></div>' +
+      '<div class="stat"><div class="small">' + (p.deadline ? 'ต้องเสร็จ ' + thDate(p.deadline) : 'ไม่กำหนดวันเสร็จ') + '</div>' +
+      '<div class="big" style="color:' + (n !== null && n <= 7 && status === 'active' ? '#f87171' : 'var(--text)') + '">' + (n === null ? '–' : cdText(n)) + '</div></div></div>' +
+      '<div class="pbar-bg" style="height:8px"><div style="width:' + st.pct + '%"></div></div>' +
+      '<section class="list" style="gap:6px"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2 class="sec" style="font-size:15px;color:var(--text)">งานย่อย</h2>' +
+      '<span class="small">กดค้างที่ ⠿ แล้วลากเพื่อย้าย</span></div>' +
+      '<div class="sublist" id="sublist">' + subs.map(subRow).join('') + '</div>' +
+      '<input id="sub-add" class="inp" style="border-style:dashed;background:transparent;font-size:16px" placeholder="+ เพิ่มงานย่อย แล้วกด Enter" enterkeyhint="done" autocomplete="off"></section>' +
+      '<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">' +
+      (status === 'active'
+        ? '<button class="btn" style="background:#166534;color:#dcfce7" data-a="projStatus" data-id="done">สำเร็จ</button><button class="btn" style="background:none;border:1px solid var(--line);color:#cbd5e1" data-a="projStatus" data-id="cancel">ยกเลิกโปรเจค</button>'
+        : '<button class="btn soft" style="grid-column:1 / -1;height:46px" data-a="projStatus" data-id="active">' + (status === 'done' ? 'เปิดกลับมาทำต่อ' : 'กลับมาทำโปรเจคนี้ต่อ') + '</button>') + '</div>' +
+      '<section class="list" style="gap:10px"><div style="display:flex;justify-content:space-between;align-items:center"><h2 class="sec" style="font-size:15px;color:var(--text)">รีวิวโปรเจค</h2>' +
+      '<button class="btn soft" data-a="addReview">+ เขียนรีวิว</button></div>' +
+      (reviews.length ? reviews.map(r => {
+        const imgs = splitList(r.images);
+        return '<article class="review"><div style="display:flex;justify-content:space-between;align-items:center" class="small"><span>' + userEmoji(r.user_id) + ' · ' +
+          (r.created_at ? thDate(logicalDate(new Date(r.created_at))) : '') + '</span><button class="small" style="color:var(--acc-text);padding:6px 0 6px 12px" data-a="editReview" data-id="' + r.id + '">แก้ไข</button></div>' +
+          (r.text ? '<p style="margin:0;font-size:14px;line-height:1.55;white-space:pre-wrap">' + esc(r.text) + '</p>' : '') +
+          (imgs.length ? '<div class="imgs">' + imgs.map(u => '<a href="' + esc(u.replace(/sz=w\d+/, 'sz=w2000')) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" loading="lazy" alt="รูปรีวิว"></a>').join('') + '</div>' : '') +
+          '</article>';
+      }).join('') : emptyBox('ยังไม่มีรีวิว')) + '</section>' +
+      '</main>';
+  }
+
+  // ----- ฟอร์มโปรเจค / งานย่อย / รีวิว -----
+  function prioRow(f) {
+    return '<div class="frow"><span class="flabel">ความสำคัญ</span><div class="pbar" role="radiogroup" aria-label="ความสำคัญ">' +
+      [1, 2, 3, 4].map(p => '<button role="radio" aria-checked="' + (f.priority === p) + '" aria-label="ระดับ ' + p + ' ' + PL[p] + '" data-a="fPrio" data-id="' + p + '" style="background:' + (p <= f.priority ? PC[p] : '#2a2e37') + '"></button>').join('') +
+      '</div><span class="plevel" style="color:' + PC[f.priority] + '">' + PL[f.priority] + '</span></div>';
+  }
+  function dueRow(f, label) {
+    return '<div class="frow"><span class="flabel">' + label + '</span><label class="datebtn' + (f.due ? '' : ' empty') + '">' + (f.due ? thDate(f.due) : 'ไม่ระบุ') +
+      '<input id="f-due" type="date" value="' + esc(f.due || '') + '" aria-label="' + label + '"></label>' +
+      (f.due ? '<button class="clr" data-a="fNoDue" aria-label="ไม่ระบุวัน">✕</button>' : '') + '</div>';
+  }
+  function whoRow(f, opts) {
+    return '<div class="frow"><span class="flabel">ผู้รับผิดชอบ</span><div class="grid" style="flex:1;grid-template-columns:repeat(' + Math.min(3, opts.length) + ',minmax(0,1fr));gap:6px;padding:6px 0">' +
+      opts.map(([id, l]) => '<button class="wopt ' + (f.assignee === id ? 'on' : '') + '" data-a="fWho" data-id="' + esc(id) + '">' + esc(l) + '</button>').join('') + '</div></div>';
+  }
+  const userOpts = () => users().map(u => [u.id, (u.emoji || '🙂') + ' ' + u.name]);
+  function sheetTop(title, saveAction) {
+    return '<div class="sheet-top"><button class="btn ghost" data-a="closeSheet">ยกเลิก</button><strong>' + title + '</strong>' +
+      '<button class="btn pri" style="height:38px" data-a="' + saveAction + '"' + (form.busy ? ' disabled' : '') + '>' + (form.busy ? form.busy : 'บันทึก') + '</button></div>';
+  }
+  function sheetProject() {
+    const f = form;
+    return sheetTop(f.id ? 'แก้ไขโปรเจค' : 'โปรเจคใหม่', 'saveProject') + '<div class="form">' +
+      '<div class="field"><label for="f-title">ชื่อโปรเจค</label><input id="f-title" class="inp" value="' + esc(f.title) + '" autocomplete="off"></div>' +
+      '<div class="fbox">' + prioRow(f) + dueRow(f, 'ต้องเสร็จ') + whoRow(f, userOpts().concat([['all', '🏠 ทุกคน']])) + '</div>' +
+      '<div class="field"><label for="f-detail">รายละเอียดโปรเจค</label><textarea id="f-detail" class="inp" rows="4">' + esc(f.detail) + '</textarea></div>' +
+      (f.id ? '<button class="btn danger" data-a="delProject">ลบโปรเจคนี้ (ใช้เมื่อสร้างผิด)</button>' : '') + '</div>';
+  }
+  function sheetSub() {
+    const f = form;
+    return sheetTop(f.id ? 'แก้ไขงานย่อย' : 'งานย่อยใหม่', 'saveSub') + '<div class="form">' +
+      '<div class="field"><label for="f-title">ชื่องานย่อย</label><input id="f-title" class="inp" value="' + esc(f.title) + '" autocomplete="off"></div>' +
+      '<div class="fbox">' + prioRow(f) + dueRow(f, 'วันที่กำหนด') + whoRow(f, userOpts().concat([['all', '🏠 ทุกคน'], ['', 'ไม่ระบุ']])) + '</div>' +
+      '<div class="field"><label for="f-detail">รายละเอียด</label><textarea id="f-detail" class="inp" rows="3">' + esc(f.detail) + '</textarea></div>' +
+      (f.id ? '<button class="btn danger" data-a="delSub">ลบงานย่อยนี้</button>' : '') + '</div>';
+  }
+  function sheetReview() {
+    const f = form;
+    const tiles = f.imgs.map((u, i) => '<div class="thumb"><img src="' + esc(u) + '" alt=""><button data-a="rmImg" data-id="o' + i + '" aria-label="ลบรูป">✕</button></div>')
+      .concat(f.newImgs.map((u, i) => '<div class="thumb"><img src="' + u + '" alt=""><button data-a="rmImg" data-id="n' + i + '" aria-label="ลบรูป">✕</button></div>'));
+    return sheetTop(f.id ? 'แก้ไขรีวิว' : 'เขียนรีวิว', 'saveReview') + '<div class="form">' +
+      '<div class="field"><label for="f-detail">รีวิว / บันทึกงานตัวเอง</label><textarea id="f-detail" class="inp" rows="6" placeholder="ทำอะไรไปบ้าง ได้เรียนรู้อะไร ครั้งหน้าจะทำอะไรต่างไป">' + esc(f.detail) + '</textarea></div>' +
+      '<div class="field"><div class="lb">รูปภาพ</div><div class="imgs">' + tiles.join('') +
+      '<label class="thumb add">+ เพิ่มรูป<input id="r-files" type="file" accept="image/*" multiple></label></div>' +
+      (f.processing ? '<div class="small">กำลังเตรียมรูป…</div>' : '') + '</div>' +
+      (f.id ? '<button class="btn danger" data-a="delReview">ลบรีวิวนี้</button>' : '') + '</div>';
+  }
+
+  function compressImage(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const max = 1600, k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('อ่านรูปไม่ได้')); };
+      img.src = url;
+    });
+  }
+  async function uploadImage(dataUrl, name) {
+    const res = await http(API, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ key: KEY, ops: [{ op: 'upload', name, mime: 'image/jpeg', data: dataUrl }] })
+    });
+    const r = res && res.ok && res.results && res.results[0];
+    if (!r || !r.ok) throw new Error((r && r.error) || (res && res.error) || 'อัปโหลดไม่สำเร็จ');
+    return r.url;
+  }
+
+  function addSubFromInput() {
+    const el = document.getElementById('sub-add');
+    const title = el ? el.value.trim() : '';
+    if (!title || !ui.projectId) return;
+    const subs = subsOf(ui.projectId);
+    const maxSort = subs.reduce((m, s) => Math.max(m, Number(s.sort) || 0), 0);
+    el.value = '';
+    ui.refocus = 'sub-add';
+    save('Subtasks', { id: uid(), project_id: ui.projectId, title, priority: 1, status: 'open', sort: maxSort + 1 });
+  }
+  function setSubStatus(id, st) {
+    save('Subtasks', { id, status: st, done_by: st === 'open' ? '' : me, done_at: st === 'open' ? '' : new Date().toISOString() });
+  }
+
+  const projectActions = {
+    openProject: d => { ui.view = 'project'; ui.projectId = d.id; window.scrollTo(0, 0); render(); },
+    addProject: () => openSheet({ kind: 'project', id: null, title: '', detail: '', priority: 1, due: '', assignee: 'all' }),
+    editProject: d => {
+      const p = byId('Projects', d.id);
+      openSheet({ kind: 'project', id: p.id, title: p.name, detail: p.detail, priority: prio(p), due: p.deadline || '', assignee: p.assignee || 'all' });
+    },
+    saveProject: () => {
+      captureForm();
+      const name = (form.title || '').trim();
+      if (!name) { alert('กรุณาใส่ชื่อโปรเจค'); return; }
+      const f = form, id = f.id || uid();
+      const row = { id, name, detail: (f.detail || '').trim(), priority: f.priority, deadline: f.due || '', assignee: f.assignee };
+      if (!f.id) { row.status = 'active'; row.created_by = me; }
+      closeSheet();
+      save('Projects', row);
+      if (!f.id) { ui.view = 'project'; ui.projectId = id; render(); }
+    },
+    delProject: () => {
+      if (!confirm('ลบโปรเจคนี้ถาวร? (ถ้าแค่ไม่ทำแล้ว ให้กด "ยกเลิกโปรเจค" แทน)')) return;
+      const id = form.id; closeSheet(); ui.view = 'projects'; remove('Projects', id);
+    },
+    projStatus: d => {
+      const p = byId('Projects', ui.projectId);
+      if (d.id === 'cancel' && !confirm('ยกเลิกโปรเจค "' + p.name + '"? (ยังเก็บไว้ และกลับมาทำต่อได้)')) return;
+      save('Projects', { id: p.id, status: d.id, status_at: d.id === 'active' ? '' : new Date().toISOString() });
+    },
+    subDone: d => { const s = byId('Subtasks', d.id); setSubStatus(d.id, s.status === 'done' ? 'open' : 'done'); },
+    subSkip: d => { const s = byId('Subtasks', d.id); setSubStatus(d.id, s.status === 'skip' ? 'open' : 'skip'); },
+    editSub: d => {
+      const s = byId('Subtasks', d.id);
+      openSheet({ kind: 'sub', id: s.id, title: s.title, detail: s.detail, priority: prio(s), due: s.due_date || '', assignee: s.assignee || '' });
+    },
+    saveSub: () => {
+      captureForm();
+      const title = (form.title || '').trim();
+      if (!title) { alert('กรุณาใส่ชื่องานย่อย'); return; }
+      const f = form;
+      closeSheet();
+      save('Subtasks', { id: f.id, title, detail: (f.detail || '').trim(), priority: f.priority, due_date: f.due || '', assignee: f.assignee });
+    },
+    delSub: () => { if (confirm('ลบงานย่อยนี้?')) { const id = form.id; closeSheet(); remove('Subtasks', id); } },
+    addReview: () => openSheet({ kind: 'review', id: null, detail: '', imgs: [], newImgs: [] }),
+    editReview: d => {
+      const r = byId('Reviews', d.id);
+      openSheet({ kind: 'review', id: r.id, detail: r.text, imgs: splitList(r.images), newImgs: [] });
+    },
+    rmImg: d => {
+      captureForm();
+      const i = Number(d.id.slice(1));
+      if (d.id[0] === 'o') form.imgs.splice(i, 1); else form.newImgs.splice(i, 1);
+      renderSheet();
+    },
+    saveReview: async () => {
+      captureForm();
+      const f = form;
+      if (!(f.detail || '').trim() && !f.imgs.length && !f.newImgs.length) { alert('กรุณาเขียนรีวิวหรือเพิ่มรูป'); return; }
+      if (f.busy || f.processing) return;
+      const urls = f.imgs.slice();
+      try {
+        for (let i = 0; i < f.newImgs.length; i++) {
+          f.busy = 'อัปโหลด ' + (i + 1) + '/' + f.newImgs.length; renderSheet();
+          urls.push(await uploadImage(f.newImgs[i], 'review-' + Date.now() + '-' + i + '.jpg'));
+        }
+      } catch (e) {
+        f.busy = ''; f.newImgs = f.newImgs.slice(urls.length - f.imgs.length); f.imgs = urls; renderSheet();
+        alert('อัปโหลดรูปไม่สำเร็จ (ต้องต่อเน็ตอยู่): ' + e.message);
+        return;
+      }
+      if (form !== f) return;
+      closeSheet();
+      const row = { id: f.id || uid(), text: (f.detail || '').trim(), images: urls };
+      if (!f.id) { row.project_id = ui.projectId; row.user_id = me; }
+      save('Reviews', row);
+    },
+    delReview: () => { if (confirm('ลบรีวิวนี้?')) { const id = form.id; closeSheet(); remove('Reviews', id); } }
+  };
+
+  // ลากเรียงงานย่อย
+  let drag = null;
+  document.addEventListener('pointerdown', e => {
+    const g = e.target.closest('[data-grip]');
+    if (!g) return;
+    const row = g.closest('.subrow'), list = row && row.parentElement;
+    if (!list) return;
+    e.preventDefault();
+    const items = Array.from(list.querySelectorAll('.subrow'));
+    const rects = items.map(el => el.getBoundingClientRect());
+    const step = items.length > 1 ? rects[1].top - rects[0].top : rects[0].height;
+    drag = { row, items, rects, step, from: items.indexOf(row), to: items.indexOf(row), startY: e.clientY };
+    row.classList.add('dragging');
+    try { g.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag) return;
+    e.preventDefault();
+    const dy = e.clientY - drag.startY;
+    drag.row.style.transform = 'translateY(' + dy + 'px)';
+    const r = drag.rects[drag.from];
+    const center = r.top + r.height / 2 + dy;
+    let to = drag.from;
+    drag.rects.forEach((rc, i) => {
+      const mid = rc.top + rc.height / 2;
+      if (i < drag.from && center < mid) to = Math.min(to, i);
+      if (i > drag.from && center > mid) to = Math.max(to, i);
+    });
+    drag.to = to;
+    drag.items.forEach((el, i) => {
+      if (el === drag.row) return;
+      let shift = 0;
+      if (drag.from < to && i > drag.from && i <= to) shift = -drag.step;
+      if (to < drag.from && i >= to && i < drag.from) shift = drag.step;
+      el.style.transform = shift ? 'translateY(' + shift + 'px)' : '';
+    });
+  }, { passive: false });
+  function endDrag() {
+    if (!drag) return;
+    const d = drag; drag = null;
+    d.items.forEach(el => { el.style.transform = ''; el.classList.remove('dragging'); });
+    if (d.to !== d.from) {
+      const ids = d.items.map(el => el.dataset.sid);
+      const [moved] = ids.splice(d.from, 1);
+      ids.splice(d.to, 0, moved);
+      ids.forEach((id, i) => { const s = byId('Subtasks', id); if (s && Number(s.sort) !== i + 1) save('Subtasks', { id, sort: i + 1 }); });
+    }
+    render();
+  }
+  document.addEventListener('pointerup', endDrag);
+  document.addEventListener('pointercancel', endDrag);
+  document.addEventListener('keydown', e => {
+    if (e.target.id === 'sub-add' && e.key === 'Enter') { e.preventDefault(); addSubFromInput(); }
+  });
+  document.addEventListener('change', async e => {
+    if (e.target.id !== 'r-files' || !form || form.kind !== 'review') return;
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    captureForm();
+    const f = form;
+    f.processing = true; renderSheet();
+    for (const file of files) {
+      try { f.newImgs.push(await compressImage(file)); } catch (err) { alert(err.message); }
+    }
+    f.processing = false;
+    if (form === f) renderSheet();
+  });
+
   // ---------- หน้า: ตั้งค่า ----------
   function viewSettings() {
     return '<main class="page nofilter">' +
@@ -447,7 +794,7 @@
   function captureForm() {
     if (!form) return;
     const v = id => { const el = document.getElementById(id); return el ? el.value : undefined; };
-    if (form.kind === 'task') {
+    if (form.kind !== 'user') {
       if (v('f-title') !== undefined) form.title = v('f-title');
       if (v('f-detail') !== undefined) form.detail = v('f-detail');
       if (v('f-due') !== undefined) form.due = v('f-due');
@@ -530,7 +877,7 @@
   function renderSheet() {
     if (!form) return;
     const y = document.getElementById('sheet').scrollTop;
-    $sheet.innerHTML = form.kind === 'task' ? sheetTask() : sheetUser();
+    $sheet.innerHTML = ({ task: sheetTask, user: sheetUser, project: sheetProject, sub: sheetSub, review: sheetReview })[form.kind]();
     $sheet.scrollTop = y;
   }
   function openSheet(f) {
@@ -538,7 +885,7 @@
     renderSheet();
     $sheet.hidden = false; $sheet.scrollTop = 0;
     document.body.style.overflow = 'hidden';
-    if (f.kind === 'task' && !f.id) { const i = document.getElementById('f-title'); if (i) i.focus(); }
+    if ((f.kind === 'task' || f.kind === 'project') && !f.id) { const i = document.getElementById('f-title'); if (i) i.focus(); }
   }
   function closeSheet() {
     form = null; $sheet.hidden = true; $sheet.innerHTML = ''; document.body.style.overflow = '';
@@ -717,6 +1064,8 @@
     }
   };
 
+  Object.assign(actions, projectActions);
+
   document.addEventListener('click', e => {
     if (ui.whoOpen && !e.target.closest('.whopop, [data-a="whoToggle"]')) {
       ui.whoOpen = false;
@@ -738,6 +1087,7 @@
   const $app = document.getElementById('app');
   const $sheet = document.getElementById('sheet');
   function render() {
+    if (drag) return; // กำลังลากอยู่ อย่าวาดทับ
     if (!API || !KEY) { $app.innerHTML = viewSetup(); return; }
     if (!me || !byId('Users', me) || byId('Users', me).deleted === '1') {
       $app.innerHTML = users().length ? viewPickUser() : viewLoading();
@@ -746,13 +1096,22 @@
     let html;
     switch (ui.view) {
       case 'tasks': html = viewTasks(); break;
-      case 'projects': html = viewSoon('โปรเจค', 'ขั้นที่ 6'); break;
+      case 'projects': html = viewProjects(); break;
+      case 'project': html = viewProject(); break;
       case 'training': html = viewSoon('ฝึกฝน', 'ขั้นที่ 7'); break;
       case 'settings': html = viewSettings(); break;
       default: html = viewToday();
     }
     const withFilter = ui.view === 'today' || ui.view === 'tasks';
+    // เก็บข้อความที่กำลังพิมพ์ไว้ ไม่ให้หายตอนวาดหน้าใหม่
+    const keep = {};
+    $app.querySelectorAll('input[id]').forEach(el => { if (el.type !== 'file') keep[el.id] = el.value; });
+    const ae = document.activeElement;
+    const focusId = ui.refocus || (ae && ae.id && $app.contains(ae) ? ae.id : null);
+    ui.refocus = null;
     $app.innerHTML = html + (withFilter ? filterBar() : '') + navBar();
+    Object.keys(keep).forEach(id => { const el = document.getElementById(id); if (el && !el.value && id !== 'sub-add-x') el.value = keep[id]; });
+    if (focusId) { const el = document.getElementById(focusId); if (el) el.focus({ preventScroll: true }); }
   }
 
   // ---------- เริ่มทำงาน ----------

@@ -144,3 +144,26 @@ button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .wdays { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; padding: 6px 0; }
 .wdays button { height: 40px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); color: var(--mute); font-size: 14px; font-weight: 600; }
 .wdays button.on { background: var(--acc); border-color: var(--acc); color: #fff; }
+
+/* v0.6.0 โปรเจค */
+.pcard { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--card); border-radius: 14px; width: 100%; text-align: left; }
+.pdays { font-size: 20px; font-weight: 700; line-height: 1.1; }
+.pbar-bg { flex: 1; height: 8px; background: #2a2e37; border-radius: 4px; overflow: hidden; }
+.pbar-bg > div { height: 100%; background: var(--acc); border-radius: 4px; }
+.pbadge { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; flex: none; }
+.stat { background: var(--card); border-radius: 14px; padding: 12px 14px; }
+.stat .big { font-size: 26px; font-weight: 700; line-height: 1.25; }
+.sublist { display: flex; flex-direction: column; gap: 6px; }
+.subrow { display: flex; align-items: center; gap: 2px; background: var(--card); border-radius: 12px; padding: 2px 6px 2px 0; transition: transform .15s; position: relative; }
+.subrow.dragging { transition: none; z-index: 3; box-shadow: 0 8px 24px rgba(0,0,0,.55); background: #232833; }
+.subrow .body { flex: 1; min-width: 0; padding: 8px 0; text-align: left; }
+.grip { width: 30px; height: 44px; display: flex; align-items: center; justify-content: center; color: #59606e; touch-action: none; flex: none; cursor: grab; -webkit-user-select: none; user-select: none; }
+.review { background: var(--card); border-radius: 14px; padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 8px; }
+.imgs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.imgs img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; background: var(--card2); }
+.thumb { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--card2); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; aspect-ratio: auto; border-radius: 0; }
+.thumb button { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 50%; background: rgba(0,0,0,.65); color: #fff; font-size: 13px; }
+.thumb.add { display: flex; align-items: center; justify-content: center; border: 1px dashed var(--line); background: transparent; color: var(--acc-text); font-size: 14px; position: relative; }
+.thumb.add input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
+html, body { overflow-x: hidden; }
