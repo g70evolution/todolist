@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.4.0';
+  const VERSION = '0.4.1';
   const DAY_START_HOUR = 2; // ข้ามวันตอนตี 2
   const TABLES = ['Users', 'Tags', 'Tasks', 'Recurring', 'Projects', 'Subtasks', 'Reviews', 'Practices', 'PracticeLogs'];
   const PC = { 1: '#d1d5db', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
@@ -44,7 +44,7 @@
   let lastSync = LS.get('lastSync', '');
   let me = LS.get('me', '');
   const ui = {
-    view: 'today', tag: LS.get('tag', 'all'), who: LS.get('who', null),
+    view: 'today', tag: LS.get('tag', 'all'), who: LS.get('who', null) === 'all' ? 'A' : LS.get('who', null), whoOpen: false,
     tasksTab: 'all', histFilter: 'all', sync: queue.length ? 'saving' : (lastSync ? 'ok' : 'idle'), syncErr: ''
   };
   let form = null;
@@ -94,8 +94,16 @@
   function passFilter(t) {
     if (ui.tag !== 'all' && !splitList(t.tags).includes(ui.tag)) return false;
     const w = ui.who || me;
-    if (w === 'all') return true;
-    return !t.assignee || t.assignee === 'all' || t.assignee === w;
+    const shared = !t.assignee || t.assignee === 'all';
+    if (w === 'A') return true;            // ทุกงาน
+    if (w === 'shared') return shared;      // งานส่วนรวม 🏠
+    return shared || t.assignee === w;      // งานของคนนั้น + งานส่วนรวม
+  }
+  function filterName() {
+    const w = ui.who || me;
+    if (w === 'A') return 'ทุกงาน';
+    if (w === 'shared') return 'งานส่วนรวม 🏠';
+    return 'ของ ' + userEmoji(w) + ' + ส่วนรวม';
   }
 
   // ---------- บันทึก + ซิงก์ ----------
@@ -215,9 +223,13 @@
     const chips = [['all', 'ทั้งหมด']].concat(tags().map(t => [t.id, '#' + t.name]))
       .map(([id, l]) => '<button class="chip ' + (ui.tag === id ? 'on' : '') + '" data-a="tag" data-id="' + esc(id) + '">' + esc(l) + '</button>').join('');
     const w = ui.who || me;
-    const whos = users().map(u => '<button class="whob ' + (w === u.id ? 'on' : '') + '" data-a="who" data-id="' + esc(u.id) + '" aria-label="งานของ ' + esc(u.name) + '">' + esc(u.emoji || '🙂') + '</button>').join('') +
-      '<button class="whob ' + (w === 'all' ? 'on' : '') + '" data-a="who" data-id="all" aria-label="งานทุกคน">🏠</button>';
-    return '<div class="filter"><div class="chips">' + chips + '</div><div class="whos">' + whos + '</div></div>';
+    const opts = users().map(u => [u.id, esc(u.emoji || '🙂'), 'งานของ ' + u.name + ' + ส่วนรวม'])
+      .concat([['shared', '🏠', 'งานส่วนรวม'], ['A', 'A', 'ทุกงาน']]);
+    const cur = opts.find(o => o[0] === w) || opts[0];
+    const pop = ui.whoOpen ? '<div class="whopop">' + opts.map(o =>
+      '<button class="whob ' + (o[0] === w ? 'on' : '') + (o[0] === 'A' ? ' letter' : '') + '" data-a="who" data-id="' + esc(o[0]) + '" aria-label="' + esc(o[2]) + '">' + o[1] + '</button>').join('') + '</div>' : '';
+    return '<div class="filter"><div class="chips">' + chips + '</div>' +
+      '<button class="whob on' + (cur[0] === 'A' ? ' letter' : '') + '" data-a="whoToggle" aria-label="ตัวกรองผู้รับผิดชอบ: ' + esc(cur[2]) + '">' + cur[1] + '</button>' + pop + '</div>';
   }
 
   function metaHtml(t, opts) {
@@ -227,8 +239,8 @@
     if (t.recur_id) parts.push('<span>↻</span>');
     tagNames(t).forEach(n => parts.push('<span>#' + esc(n) + '</span>'));
     if (opts && opts.who) parts.push('<span>' + whoIcon(t.assignee) + '</span>');
-    if (t.detail) parts.push('<span>· มีรายละเอียด</span>');
-    return parts.length ? '<div class="meta">' + parts.join('') + '</div>' : '';
+    if (t.detail) parts.push('<span class="detail">' + esc(String(t.detail).replace(/\s+/g, ' ')) + '</span>');
+    return parts.length ? '<div class="meta clamp">' + parts.join('') + '</div>' : '';
   }
 
   function taskRow(t) {
@@ -277,7 +289,7 @@
       .sort((a, b) => (a.due_date < b.due_date ? -1 : 1));
 
     return '<main class="page">' +
-      '<header class="hdr"><div><h1>' + thDate(td) + '</h1><div class="sub">ค้าง ' + vis.length + ' · สำเร็จ ' + doneToday.filter(t => t.status === 'done').length + '</div></div>' +
+      '<header class="hdr"><div><h1>' + thDate(td) + '</h1><div class="sub">ค้าง ' + vis.length + ' · สำเร็จ ' + doneToday.filter(t => t.status === 'done').length + '</div><div class="small">แสดง: ' + filterName() + '</div></div>' +
       '<div style="display:flex;align-items:center;gap:2px">' + syncPill() + '<button class="icon-btn" data-a="nav" data-v="settings" aria-label="ตั้งค่า">' + ICON.gear + '</button></div></header>' +
       (alerts.length ? '<section class="alert"><h3>⚠ งานสำคัญ (ระดับ 4) ภายใน 7 วัน</h3>' +
         alerts.map(t => '<button class="alert-row" data-a="edit" data-id="' + t.id + '"><span>' + esc(t.title) + '</span><span>' + dueText(t.due_date) + '</span></button>').join('') + '</section>' : '') +
@@ -324,7 +336,7 @@
     }
 
     return '<main class="page">' +
-      '<header class="hdr" style="align-items:center"><h1>งาน</h1>' + syncPill() + '</header>' +
+      '<header class="hdr" style="align-items:center"><div><h1>งาน</h1><div class="small">แสดง: ' + filterName() + '</div></div>' + syncPill() + '</header>' +
       '<div class="tabs" role="tablist">' + tabs.map(([k, l]) => '<button role="tab" class="' + (ui.tasksTab === k ? 'on' : '') + '" data-a="tasksTab" data-id="' + k + '">' + l + '</button>').join('') + '</div>' +
       body + '</main>';
   }
@@ -395,7 +407,6 @@
 
   function sheetTask() {
     const f = form;
-    const opt = (on, a, v, inner) => '<button class="opt ' + (on ? 'on' : '') + '" data-a="' + a + '" data-id="' + esc(v) + '">' + inner + '</button>';
     const assignees = users().map(u => [u.id, (u.emoji || '🙂') + ' ' + u.name]).concat([['all', '🏠 ทุกคน']]);
     let statusBlock = '';
     if (f.id && (f.status === 'done' || f.status === 'skip')) {
@@ -407,16 +418,19 @@
       '<button class="btn pri" style="height:38px" data-a="saveTask">บันทึก</button></div>' +
       '<div class="form">' + statusBlock +
       '<div class="field"><label for="f-title">ชื่องาน</label><input id="f-title" class="inp" value="' + esc(f.title) + '" autocomplete="off" enterkeyhint="done"></div>' +
-      '<div class="field"><div class="lb">ความสำคัญ</div><div class="grid" style="grid-template-columns:repeat(4,1fr)">' +
-      [1, 2, 3, 4].map(p => opt(f.priority === p, 'fPrio', p, '<span class="dot" style="background:' + PC[p] + '"></span>' + PL[p])).join('') + '</div></div>' +
-      '<div class="field"><label for="f-due">วันที่กำหนด</label><div style="display:flex;gap:8px"><input id="f-due" type="date" class="inp" style="flex:1" value="' + esc(f.due || '') + '">' +
-      '<button class="btn" data-a="fNoDue">ไม่ระบุ</button></div>' +
-      '<div class="small">' + (f.due ? thDate(f.due) + ' · ' + dueText(f.due) + ' (จะขึ้นหน้าวันนี้เมื่อถึงวัน)' : 'ไม่ระบุวัน: แสดงในหน้าวันนี้จนกว่าจะเสร็จ') + '</div></div>' +
-      '<div class="field"><div class="lb">ผู้รับผิดชอบ</div><div class="grid" style="grid-template-columns:repeat(' + Math.min(3, assignees.length) + ',1fr)">' +
-      assignees.map(([id, l]) => opt(f.assignee === id, 'fWho', id, esc(l))).join('') + '</div></div>' +
-      '<div class="field"><div class="lb">แท็ก</div><div style="display:flex;gap:6px;flex-wrap:wrap">' +
+      '<div class="fbox">' +
+      '<div class="frow"><span class="flabel">ความสำคัญ</span><div class="pbar" role="radiogroup" aria-label="ความสำคัญ">' +
+      [1, 2, 3, 4].map(p => '<button role="radio" aria-checked="' + (f.priority === p) + '" aria-label="ระดับ ' + p + ' ' + PL[p] + '" data-a="fPrio" data-id="' + p + '" style="background:' + (p <= f.priority ? PC[p] : '#2a2e37') + '"></button>').join('') +
+      '</div><span class="plevel" style="color:' + PC[f.priority] + '">' + PL[f.priority] + '</span></div>' +
+      '<div class="frow"><span class="flabel">วันที่กำหนด</span><label class="datebtn' + (f.due ? '' : ' empty') + '">' + (f.due ? thDate(f.due) : 'ไม่ระบุ') +
+      '<input id="f-due" type="date" value="' + esc(f.due || '') + '" aria-label="วันที่กำหนด"></label>' +
+      (f.due ? '<button class="clr" data-a="fNoDue" aria-label="ไม่ระบุวัน">✕</button>' : '') + '</div>' +
+      '<div class="frow"><span class="flabel">ผู้รับผิดชอบ</span><div class="grid" style="flex:1;grid-template-columns:repeat(' + Math.min(3, assignees.length) + ',minmax(0,1fr));gap:6px">' +
+      assignees.map(([id, l]) => '<button class="wopt ' + (f.assignee === id ? 'on' : '') + '" data-a="fWho" data-id="' + esc(id) + '">' + esc(l) + '</button>').join('') + '</div></div>' +
+      '</div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
       tags().map(t => '<button class="chip big ' + (f.tags.includes(t.id) ? 'on' : '') + '" data-a="fTag" data-id="' + esc(t.id) + '">#' + esc(t.name) + '</button>').join('') +
-      '<button class="chip big" style="border-style:dashed;color:var(--acc-text)" data-a="fNewTag">+ แท็กใหม่</button></div></div>' +
+      '<button class="chip big" style="border-style:dashed;color:var(--acc-text)" data-a="fNewTag">+ แท็กใหม่</button></div>' +
       '<div class="field"><label for="f-detail">รายละเอียดเพิ่มเติม</label><textarea id="f-detail" class="inp" rows="4">' + esc(f.detail) + '</textarea></div>' +
       (f.id ? '<button class="btn danger" data-a="delTask">ลบงานนี้ (ใช้เมื่อสร้างผิด)</button>' : '') +
       '</div>';
@@ -490,7 +504,8 @@
     reopen: d => setStatus(d.id, 'open'),
     reopenHist: d => { const t = byId('Tasks', d.id); if (t && confirm('คืนสถานะ "' + t.title + '" เป็นยังไม่เสร็จ?')) setStatus(d.id, 'open'); },
     tag: d => { ui.tag = d.id; LS.set('tag', ui.tag); render(); },
-    who: d => { ui.who = d.id === me ? null : d.id; LS.set('who', ui.who); render(); },
+    who: d => { ui.who = d.id === me ? null : d.id; ui.whoOpen = false; LS.set('who', ui.who); render(); },
+    whoToggle: () => { ui.whoOpen = !ui.whoOpen; render(); },
     tasksTab: d => { ui.tasksTab = d.id; render(); },
     histFilter: d => { ui.histFilter = d.id; render(); },
     syncNow: () => { ui.syncErr = ''; scheduleSync(0); },
@@ -573,10 +588,17 @@
   };
 
   document.addEventListener('click', e => {
+    if (ui.whoOpen && !e.target.closest('.whopop, [data-a="whoToggle"]')) {
+      ui.whoOpen = false;
+      if (!e.target.closest('[data-a]')) { render(); return; }
+    }
     const el = e.target.closest('[data-a]');
     if (!el) return;
     const fn = actions[el.dataset.a];
     if (fn) { e.preventDefault(); fn(el.dataset, el); }
+  });
+  document.addEventListener('click', e => {
+    if (e.target.id === 'f-due' && e.target.showPicker) { try { e.target.showPicker(); } catch (err) { /* iOS เปิดเอง */ } }
   });
   document.addEventListener('change', e => {
     if (e.target.id === 'f-due') { captureForm(); renderSheet(); }
