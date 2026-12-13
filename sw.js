@@ -1,6 +1,6 @@
 // ToDo บ้าน – เก็บไฟล์แอปไว้ในเครื่อง ให้เปิดได้แม้ไม่มีเน็ต
 // ใช้แบบ "ลองโหลดจากเน็ตก่อน" เพื่อให้ได้เวอร์ชันใหม่เสมอ ถ้าเน็ตช้าเกิน 3 วินาทีหรือไม่มีเน็ต จะใช้ไฟล์ที่เก็บไว้
-const CACHE = 'ft-v0.8.0';
+const CACHE = 'ft-v0.8.2';
 const ASSETS = ['./', 'index.html', 'app.js', 'style.css', 'config.js', 'icon-180.png'];
 
 self.addEventListener('install', e => {

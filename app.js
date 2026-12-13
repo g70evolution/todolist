@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.8.0';
+  const VERSION = '0.8.2';
   const DAY_START_HOUR = 2; // ข้ามวันตอนตี 2
   const TABLES = ['Users', 'Tags', 'Tasks', 'Recurring', 'Projects', 'Subtasks', 'Reviews', 'Practices', 'PracticeLogs'];
   const PC = { 1: '#d1d5db', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
@@ -841,17 +841,15 @@
   function pracCard(p) {
     const s = pracStats(p);
     const mine = p.owner === me;
-    return '<div class="prac' + (s.done ? ' ok' : '') + '">' +
-      '<div style="display:flex;align-items:center;gap:10px">' +
-      '<span style="font-size:24px" aria-hidden="true">' + esc(p.emoji || '⭐') + '</span>' +
-      '<div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">' +
-      '<span style="font-size:16px;font-weight:500">' + esc(p.name) + (p.owner !== me ? ' <span class="small">' + userEmoji(p.owner) + '</span>' : '') + '</span>' +
-      '<span style="font-size:15px;font-weight:600;color:' + (s.done ? '#4ade80' : 'var(--text)') + ';flex:none">' + num(s.curVal) + '/' + num(s.goal) + ' ' + esc(p.unit || '') + '</span></div>' +
-      '<div class="small">เป้า' + curLabel(p) + (s.streak ? ' · ต่อเนื่อง ' + streakText(s.streak, p.period) : '') + '</div></div></div>' +
-      '<div class="pbar-bg" style="height:6px"><div style="width:' + s.pct + '%;background:' + (s.done ? '#22c55e' : 'var(--acc)') + '"></div></div>' +
-      (mine ? '<div style="display:flex;gap:8px">' + quickValues(p).map(v =>
-        '<button class="qbtn" data-a="pracAdd" data-id="' + p.id + '" data-v="' + v + '">+' + v + '</button>').join('') +
-        '<button class="qbtn" style="flex:0 0 46px;color:var(--mute)" data-a="pracCustom" data-id="' + p.id + '" aria-label="ใส่จำนวนเอง">⋯</button></div>' : '') +
+    const c = s.done ? 'rgba(34,197,94,.26)' : 'rgba(79,140,255,.30)';
+    const per = p.period === 'week' ? ' · สัปดาห์นี้' : p.period === 'month' ? ' · เดือนนี้' : '';
+    return '<div class="pracA' + (s.done ? ' ok' : '') + '" style="background:linear-gradient(to right,' + c + ' ' + s.pct + '%,var(--card) ' + s.pct + '%)">' +
+      '<span class="pe" aria-hidden="true">' + esc(p.emoji || '⭐') + '</span>' +
+      '<div class="pt"><div class="pn">' + esc(p.name) + (p.owner !== me ? ' ' + userEmoji(p.owner) : '') +
+      (s.streak ? ' <span class="fire">🔥' + s.streak + '</span>' : '') + '</div>' +
+      '<div class="pv" style="color:' + (s.done ? '#4ade80' : '#c3c8cf') + '">' + num(s.curVal) + '/' + num(s.goal) + ' ' + esc(p.unit || '') + per + '</div></div>' +
+      (mine ? quickValues(p).map(v => '<button class="qa" data-a="pracAdd" data-id="' + p.id + '" data-v="' + v + '">+' + v + '</button>').join('') +
+        '<button class="qa more" data-a="pracCustom" data-id="' + p.id + '" aria-label="ใส่จำนวนเอง">⋯</button>' : '') +
       '</div>';
   }
   function todayPracticeSection() {
@@ -859,7 +857,7 @@
     if (!list.length) return '';
     const withS = list.map(p => ({ p, d: pracStats(p).done }));
     const ordered = withS.filter(x => !x.d).concat(withS.filter(x => x.d)).map(x => x.p);
-    return '<section class="list"><h2 class="sec">ฝึกฝน</h2>' + ordered.map(pracCard).join('') + '</section>';
+    return '<section class="list" style="gap:6px"><h2 class="sec">ฝึกฝน</h2>' + ordered.map(pracCard).join('') + '</section>';
   }
 
   function viewTraining() {

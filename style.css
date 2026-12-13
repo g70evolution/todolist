@@ -166,7 +166,7 @@ button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .thumb button { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 50%; background: rgba(0,0,0,.65); color: #fff; font-size: 13px; }
 .thumb.add { display: flex; align-items: center; justify-content: center; border: 1px dashed var(--line); background: transparent; color: var(--acc-text); font-size: 14px; position: relative; }
 .thumb.add input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
-html, body { overflow-x: hidden; }
+
 
 /* v0.6.1 งานย่อยค้างบนการ์ดโปรเจค */
 .pcard { padding-bottom: 8px; }
@@ -198,3 +198,21 @@ button, a, label { touch-action: manipulation; }
 #toast.show { opacity: 1; transform: none; pointer-events: auto; }
 #toast span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #toast button { height: 36px; padding: 0 14px; border-radius: 10px; background: var(--acc-soft); color: var(--acc-text); font-weight: 600; flex: none; }
+
+/* v0.8.1 แก้แถบเมนูลอยในหน้าที่เนื้อหาสั้น (iOS) */
+html { height: 100%; }
+body { min-height: 100%; overflow-x: clip; }
+.page { min-height: 100vh; min-height: 100dvh; }
+.nav, .filter { transform: translateZ(0); }
+
+/* v0.8.2 ฝึกฝนแบบกะทัดรัด (แบบ A) */
+.pracA { display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 4px 6px 4px 10px; border-radius: 12px; }
+.pracA.ok { opacity: .7; }
+.pracA .pe { font-size: 22px; flex: none; margin-right: 2px; }
+.pracA .pt { flex: 1; min-width: 0; }
+.pracA .pn { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pracA .fire { font-size: 11px; color: #fdba74; font-weight: 600; }
+.pracA .pv { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qa { width: 42px; height: 38px; flex: none; border-radius: 9px; background: rgba(255,255,255,.08); color: var(--text); font-size: 14px; font-weight: 600; }
+.qa:active { background: rgba(255,255,255,.16); }
+.qa.more { width: 28px; background: transparent; color: var(--mute); font-size: 16px; }
