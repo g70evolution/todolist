@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.8.3';
+  const VERSION = '0.8.4';
   const DAY_START_HOUR = 2; // ข้ามวันตอนตี 2
   const TABLES = ['Users', 'Tags', 'Tasks', 'Recurring', 'Projects', 'Subtasks', 'Reviews', 'Practices', 'PracticeLogs'];
   const PC = { 1: '#d1d5db', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
@@ -620,7 +620,7 @@
   }
 
   const projectActions = {
-    openProject: d => { ui.view = 'project'; ui.projectId = d.id; window.scrollTo(0, 0); render(); },
+    openProject: d => { ui.view = 'project'; ui.projectId = d.id; ui.resetScroll = true; render(); },
     addProject: () => openSheet({ kind: 'project', id: null, title: '', detail: '', priority: 1, due: '', assignee: 'all' }),
     editProject: d => {
       const p = byId('Projects', d.id);
@@ -1200,7 +1200,7 @@
 
   // ---------- การกดปุ่ม ----------
   const actions = {
-    nav: d => { ui.view = d.v; window.scrollTo(0, 0); render(); },
+    nav: d => { ui.view = d.v; ui.resetScroll = true; render(); },
     addTask: () => openTaskForm(null),
     edit: d => openTaskForm(d.id),
     done: (d, el) => tickThen(el, () => {
@@ -1365,12 +1365,17 @@
     }
     const withFilter = ui.view === 'today' || ui.view === 'tasks' || ui.view === 'training';
     // เก็บข้อความที่กำลังพิมพ์ไว้ ไม่ให้หายตอนวาดหน้าใหม่
+    const oldPage = $app.querySelector('.page');
+    const scrollY = oldPage && !ui.resetScroll ? oldPage.scrollTop : 0;
+    ui.resetScroll = false;
     const keep = {};
     $app.querySelectorAll('input[id]').forEach(el => { if (el.type !== 'file') keep[el.id] = el.value; });
     const ae = document.activeElement;
     const focusId = ui.refocus || (ae && ae.id && $app.contains(ae) ? ae.id : null);
     ui.refocus = null;
     $app.innerHTML = html + (withFilter ? filterBar(ui.view === 'training') : '') + navBar();
+    const newPage = $app.querySelector('.page');
+    if (newPage) newPage.scrollTop = scrollY;
     Object.keys(keep).forEach(id => { const el = document.getElementById(id); if (el && !el.value && id !== 'sub-add-x') el.value = keep[id]; });
     if (focusId) { const el = document.getElementById(focusId); if (el) el.focus({ preventScroll: true }); }
   }

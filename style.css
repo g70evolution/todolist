@@ -199,11 +199,6 @@ button, a, label { touch-action: manipulation; }
 #toast span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #toast button { height: 36px; padding: 0 14px; border-radius: 10px; background: var(--acc-soft); color: var(--acc-text); font-weight: 600; flex: none; }
 
-/* v0.8.1 แก้แถบเมนูลอยในหน้าที่เนื้อหาสั้น (iOS) */
-html { height: 100%; }
-body { min-height: 100%; overflow-x: clip; }
-.page { min-height: 100vh; min-height: 100dvh; }
-.nav, .filter { transform: translateZ(0); }
 
 /* v0.8.2 ฝึกฝนแบบกะทัดรัด (แบบ A) */
 .pracA { display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 4px 6px 4px 10px; border-radius: 12px; }
@@ -227,3 +222,14 @@ body { min-height: 100%; overflow-x: clip; }
 .tcard { transition: transform .15s; position: relative; }
 .tcard.dragging { transition: none; z-index: 3; box-shadow: 0 8px 24px rgba(0,0,0,.55); background: #232833; }
 .tgrip { height: auto; min-height: 44px; width: 28px; padding-left: 4px; }
+
+/* v0.8.4 โครงหน้าแบบแอป: ทั้งหน้าจอไม่เลื่อน เลื่อนเฉพาะเนื้อหา แถบตัวกรองกับเมนูล่างจึงอยู่กับที่เสมอ
+   (แก้ปัญหาไอโฟนที่แถบ position:fixed ลอยตามเวลาเลื่อนหน้าจอ) */
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+#app { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+#app > .page { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain;
+  max-width: none; width: 100%; margin: 0;
+  padding: calc(14px + var(--st)) max(16px, calc((100% - 608px) / 2)) 28px; }
+#app > .filter, #app > .nav { position: relative; left: auto; right: auto; bottom: auto; flex: none; }
+#app > .filter { z-index: 7; }
+#app > .center { flex: 1 1 auto; min-height: 0; overflow-y: auto; width: 100%; }
