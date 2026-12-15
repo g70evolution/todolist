@@ -233,3 +233,52 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 #app > .filter, #app > .nav { position: relative; left: auto; right: auto; bottom: auto; flex: none; }
 #app > .filter { z-index: 7; }
 #app > .center { flex: 1 1 auto; min-height: 0; overflow-y: auto; width: 100%; }
+
+/* v0.9.0 ออกกำลังกาย */
+.wkrow { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 6px 8px 6px 10px; border-radius: 12px; background: var(--card); width: 100%; text-align: left; }
+.wkrow .pe { font-size: 22px; flex: none; }
+.wkrow .pt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wkrow .pn { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wkrow .pv { font-size: 12px; color: #c3c8cf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wkrow .fire { font-size: 11px; color: #fdba74; }
+.wkrow.ok { background: rgba(34,197,94,.2); opacity: .85; }
+.wkrow.rest { background: #15181e; min-height: 46px; }
+.wkrow.repair { background: #2a1214; border: 1px solid #5c1d22; }
+.wkgo { height: 38px; padding: 0 14px; border-radius: 10px; background: #f97316; color: #111; font-size: 14px; font-weight: 700; display: flex; align-items: center; flex: none; }
+.wthumb { border-radius: 10px; background: var(--card2); display: inline-flex; align-items: center; justify-content: center; flex: none; overflow: hidden; }
+.wthumb img { width: 100%; height: 100%; object-fit: cover; }
+.wbadge { width: 40px; height: 40px; border-radius: 10px; background: #fdba74; color: #111; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; }
+.wkweek { background: var(--card); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.wkdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.wkday { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; border-radius: 10px; background: #15181e; border: 1px solid transparent; min-width: 0; }
+.wkday.today { background: #2a1f12; border-color: #f97316; }
+.wkday .b { font-size: 12px; font-weight: 700; min-height: 18px; max-width: 100%; overflow: hidden; }
+.sbar { position: relative; flex: 1; width: 100%; background: #2a2e37; border-radius: 7px; overflow: hidden; }
+.sbar > div { height: 100%; }
+.sbar > i { position: absolute; left: 80%; top: 0; bottom: 0; width: 2px; background: #fff; }
+.sbar-l { position: relative; height: 14px; font-size: 11px; color: var(--mute); }
+.sbar-l span { position: absolute; left: 0; }
+.spark { display: flex; align-items: flex-end; gap: 2px; height: 26px; flex: none; }
+.spark span { width: 5px; border-radius: 2px; }
+.chart { display: flex; align-items: flex-end; gap: 5px; height: 140px; border-bottom: 1px solid var(--line); padding-bottom: 2px; }
+.chart > div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; height: 100%; min-width: 0; }
+.chart span { font-size: 10px; color: var(--mute); }
+.chart i { width: 100%; border-radius: 4px 4px 0 0; min-height: 2px; }
+.wkcard { background: var(--card); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.wkcard.complete { opacity: .6; }
+.wksets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.wkset { min-width: 52px; height: 50px; border-radius: 10px; font-size: 18px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; padding: 0 10px; color: #fff; }
+.wkset.done { background: #166534; }
+.wkset.under { background: #854d0e; }
+.wkset.todo { border: 1px dashed var(--line); color: #6b7280; }
+.wkstep { display: flex; align-items: center; gap: 4px; padding: 3px; border-radius: 12px; border: 2px solid #f97316; flex: none; }
+.wkstep button { width: 38px; height: 44px; border-radius: 9px; background: var(--card2); font-size: 20px; }
+.wkstep button.go { width: auto; min-width: 54px; padding: 0 8px; background: #f97316; color: #111; font-size: 19px; font-weight: 700; }
+.wktimer { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; flex: 1; }
+.restbar { flex: none; display: flex; align-items: center; gap: 12px; margin: 0 12px 8px; padding: 10px 12px 10px 16px; border-radius: 14px; background: #2b3140; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.restbar strong { font-size: 22px; flex: 1; font-variant-numeric: tabular-nums; }
+.wkdone { background: rgba(34,197,94,.18); color: #4ade80; border-radius: 12px; padding: 10px 14px; font-size: 14px; text-align: center; }
+.passtag { font-size: 14px; font-weight: 700; color: #111; background: #4ade80; padding: 3px 10px; border-radius: 999px; }
+.mini { width: 32px; height: 36px; border-radius: 8px; color: var(--mute); font-size: 16px; flex: none; }
+.bigstep { width: 60px; height: 60px; border-radius: 14px; background: var(--card2); font-size: 28px; }
+.wkweek > .sbar { flex: none; }
