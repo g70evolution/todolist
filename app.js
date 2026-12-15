@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.9.0';
+  const VERSION = '0.9.1';
   const DAY_START_HOUR = 2; // ข้ามวันตอนตี 2
   const TABLES = ['Users', 'Tags', 'Tasks', 'Recurring', 'Projects', 'Subtasks', 'Reviews', 'Practices', 'PracticeLogs', 'Exercises', 'WkPrograms', 'WkLogs', 'WkSessions'];
   const PC = { 1: '#d1d5db', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
@@ -265,10 +265,21 @@
     return '<button class="pill" style="color:' + m[0] + '" data-a="syncNow" title="' + esc(ui.syncErr) + '">' + txt + '</button>';
   }
 
+  // ปุ่ม + เพิ่มสิ่งของหน้าที่อยู่
+  function plusTarget() {
+    const v = ui.view;
+    if (v === 'projects') return ['addProject', 'เพิ่มโปรเจค'];
+    if (v === 'project') return ['plusSub', 'เพิ่มงานย่อย'];
+    if (v === 'training') return ui.trainTab === 'wk' ? ['wkAddProg', 'เพิ่มโปรแกรมออกกำลัง'] : ['addPrac', 'เพิ่มฝึกฝน'];
+    if (/^wk/.test(v)) return ['wkAddProg', 'เพิ่มโปรแกรมออกกำลัง'];
+    return ['addTask', 'เพิ่มงาน'];
+  }
+  const plusLabel = () => plusTarget()[1];
+
   function navBar() {
     const b = (v, label) => '<button class="' + (ui.view === v || (v === 'projects' && ui.view === 'project') || (v === 'training' && /^wk/.test(ui.view)) ? 'on' : '') + '" data-a="nav" data-v="' + v + '">' + ICON[v] + label + '</button>';
     return '<nav class="nav">' + b('today', 'วันนี้') + b('tasks', 'งาน') + b('projects', 'โปรเจค') + b('training', 'ฝึกฝน') +
-      '<button class="plus" data-a="addTask" aria-label="เพิ่มงาน">' + ICON.plus + '</button></nav>';
+      '<button class="plus" data-a="plus" aria-label="' + plusLabel() + '">' + ICON.plus + '</button></nav>';
   }
 
   function filterBar(noTags) {
@@ -1437,6 +1448,8 @@
   }
 
   const workoutActions = {
+    plus: (d, el) => { const a = plusTarget()[0]; actions[a](d, el); },
+    plusSub: () => { const el = document.getElementById('sub-add'); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } },
     wkTab: d => { ui.trainTab = d.id; LS.set('trainTab', ui.trainTab); ui.resetScroll = true; render(); },
     wkHome: () => { ui.view = 'training'; ui.trainTab = 'wk'; LS.set('trainTab', 'wk'); ui.resetScroll = true; render(); },
     wkOpen: () => { ui.view = 'wksession'; ui.resetScroll = true; render(); },
@@ -1610,7 +1623,7 @@
       '<button class="item" data-a="reloadAll" style="color:var(--acc-text)">ล้างข้อมูลในเครื่องแล้วโหลดใหม่</button>' +
       '<button class="item" data-a="resetConn" style="color:var(--bad)">เปลี่ยนการเชื่อมต่อ (ลิงก์ / รหัสลับ)</button>' +
       '</div></section>' +
-      '<div class="small" style="text-align:center">ToDo บ้าน v' + VERSION + '</div></main>';
+      '<div class="small" style="text-align:center">ToDo บ้าน v' + VERSION + '<br><span style="font-size:11px;opacity:.6">จอ ' + innerHeight + ' / ' + screen.height + ' · แอป ' + (document.documentElement.style.getPropertyValue('--app-h') || '100%') + '</span></div></main>';
   }
 
   // ---------- หน้า: เริ่มต้น ----------
@@ -2013,6 +2026,21 @@
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
   }
+  // แก้บั๊กไอโฟน iOS 26: เว็บแอปที่เปิดจากหน้าโฮมได้ความสูงจอสั้นกว่าจริง ทำให้แถบเมนูล่างลอย
+  function fixAppHeight() {
+    const standalone = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+    let h = '';
+    if (standalone && screen && screen.height) {
+      const portrait = innerHeight >= innerWidth;
+      const full = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
+      if (full > innerHeight + 8 && full - innerHeight < 140) h = full + 'px';
+    }
+    if (h) document.documentElement.style.setProperty('--app-h', h);
+    else document.documentElement.style.removeProperty('--app-h');
+  }
+  fixAppHeight();
+  window.addEventListener('resize', () => { fixAppHeight(); });
+  window.addEventListener('orientationchange', () => setTimeout(fixAppHeight, 300));
   render();
   scheduleSync(0);
 })();

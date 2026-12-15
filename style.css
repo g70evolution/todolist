@@ -282,3 +282,6 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .mini { width: 32px; height: 36px; border-radius: 8px; color: var(--mute); font-size: 16px; flex: none; }
 .bigstep { width: 60px; height: 60px; border-radius: 14px; background: var(--card2); font-size: 28px; }
 .wkweek > .sbar { flex: none; }
+
+/* v0.9.1 ความสูงจอจริงบนไอโฟน (ค่าจาก fixAppHeight) */
+html, body { height: var(--app-h, 100%); }
