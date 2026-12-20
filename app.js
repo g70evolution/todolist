@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.9.1';
+  const VERSION = '0.9.2';
   const DAY_START_HOUR = 2; // ข้ามวันตอนตี 2
   const TABLES = ['Users', 'Tags', 'Tasks', 'Recurring', 'Projects', 'Subtasks', 'Reviews', 'Practices', 'PracticeLogs', 'Exercises', 'WkPrograms', 'WkLogs', 'WkSessions'];
   const PC = { 1: '#d1d5db', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
@@ -1010,7 +1010,8 @@
   // ================= ออกกำลังกาย =================
   const WDS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
   const WK_EMOJIS = ['💪', '🧗', '🪑', '🧱', '🦾', '🦵', '🚶', '🍑', '🦶', '🏃', '🚴', '🏊', '🧘', '🤸', '🏋️', '🥊'];
-  const KIND_UNIT = { reps: 'ครั้ง', secs: 'วินาที', cardio: 'นาที' };
+  const KIND_UNIT = { reps: 'ครั้ง', secs: 'วินาที', cardio: 'นาที', mins: 'นาที' };
+  const isTimed = k => k === 'cardio' || k === 'mins'; // นับเป็นนาที 1 รอบ
   const wkPrograms = () => rows('WkPrograms').filter(p => p.owner === me && p.active !== '0').sort(pracOrder);
   const myExercises = () => rows('Exercises').filter(x => x.owner === me).sort((a, b) => (a.name < b.name ? -1 : 1));
   const progItems = p => { try { const a = JSON.parse(p.items || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
@@ -1032,7 +1033,7 @@
       progItems(p).forEach(it => {
         const x = byId('Exercises', it.ex);
         if (!x || x.deleted === '1') return;
-        const cardio = x.kind === 'cardio';
+        const cardio = isTimed(x.kind);
         out.push({ pid: p.id, ex: it.ex, sets: cardio ? 1 : Math.max(1, Number(it.sets) || 1), target: Math.max(1, Number(it.target) || 1), rest: cardio ? 0 : (Number(it.rest) || 0) });
       });
     });
@@ -1107,7 +1108,7 @@
   }
   const fmtLogs = (x, ls) => {
     if (!ls || !ls.length) return '';
-    if (x && x.kind === 'cardio') { const l = ls[ls.length - 1]; return num(l.value) + ' นาที' + (l.distance ? ' · ' + num(l.distance) + ' กม.' : ''); }
+    if (x && isTimed(x.kind)) { const l = ls[ls.length - 1]; return num(l.value) + ' นาที' + (l.distance ? ' · ' + num(l.distance) + ' กม.' : ''); }
     const w = ls.map(l => l.weight).filter(Boolean);
     return ls.map(l => num(l.value)).join(' · ') + (x && x.kind === 'secs' ? ' วิ' : '') + (w.length ? ' · ' + num(w[w.length - 1]) + ' กก.' : '');
   };
@@ -1182,11 +1183,12 @@
       '<button class="btn soft" data-a="wkAddProg">+ โปรแกรม</button></div>' +
       (progs.length ? progs.map(p => {
         const its = progItems(p);
-        const sets = its.reduce((a, it) => { const x = byId('Exercises', it.ex); return a + (x && x.kind === 'cardio' ? 1 : Number(it.sets) || 1); }, 0);
+        const sets = its.reduce((a, it) => { const x = byId('Exercises', it.ex); return a + (x && isTimed(x.kind) ? 1 : Number(it.sets) || 1); }, 0);
         return '<button class="row" data-a="wkEditProg" data-id="' + p.id + '"><span class="wbadge">' + esc(progBadge(p)) + '</span>' +
           '<div class="main"><div class="title" style="font-size:15px;font-weight:600">' + esc(p.name) + '</div><div class="small">' + its.length + ' ท่า · ' + sets + ' เซ็ต</div></div>' +
           '<span class="r">' + (splitList(p.days).map(Number).sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => WDS[d] + '.').join(' ') || 'ยังไม่เลือกวัน') + '</span></button>';
       }).join('') : emptyBox('ยังไม่มีโปรแกรม กด "+ โปรแกรม" เพื่อสร้าง เช่น โปรแกรม A วันจันทร์ พุธ')) +
+      '<button class="btn" style="background:none;border:1px dashed var(--line);color:var(--acc-text);font-size:14px;height:42px" data-a="openImport">นำเข้าแผนออกกำลัง 30 + 30 นาที</button>' +
       (repairs.length ? '<div class="row"><span class="wbadge" style="background:#fca5a5">🔧</span><div class="main"><div class="title" style="font-size:15px;font-weight:600">โปรแกรมซ่อม</div>' +
         '<div class="small">ซ่อมไป ' + repairs.length + ' ครั้ง · ผ่านหลังซ่อม ' + repPassed + '/' + repairs.length + '</div></div><span class="r">อา. (เมื่อไม่ถึง 80%)</span></div>' : '') +
       (exs.length ? '<h2 class="sec" style="font-size:15px;color:var(--text);margin-top:4px">ท่าทั้งหมด · แตะดูพัฒนาการ</h2>' + exs.map(x => {
@@ -1276,7 +1278,7 @@
         else {
           const t = ui.wkTimer && ui.wkTimer.idx === idx ? ui.wkTimer : null;
           const sec = t ? Math.floor((t.acc + (t.start ? Date.now() - t.start : 0)) / 1000) : 0;
-          body = '<div style="display:flex;align-items:center;gap:10px"><span class="wktimer" id="wk-timer" data-idx="' + idx + '">' + pad(Math.floor(sec / 60)) + ':' + pad(sec % 60) + '</span>' +
+          body = '<div style="display:flex;align-items:center;gap:10px"><span class="wktimer" id="wk-timer-' + idx + '">' + pad(Math.floor(sec / 60)) + ':' + pad(sec % 60) + '</span>' +
             '<button class="btn" style="background:' + (t && t.start ? '#fca5a5' : '#86efac') + ';color:#111" data-a="wkTimer" data-id="' + idx + '">' + (t && t.start ? 'หยุด' : t ? 'ต่อ' : 'เริ่มจับเวลา') + '</button></div>' +
             '<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><label class="small" style="display:flex;flex-direction:column;gap:4px">เวลา (นาที)<input id="cm-' + idx + '" class="inp" style="height:40px;font-size:16px" type="number" inputmode="decimal" value="' + (t ? Math.max(1, Math.round(sec / 60)) : it.target) + '"></label>' +
             '<label class="small" style="display:flex;flex-direction:column;gap:4px">ระยะทาง (กม.) ไม่ใส่ก็ได้<input id="cd-' + idx + '" class="inp" style="height:40px;font-size:16px" type="number" inputmode="decimal" step="any" placeholder="เช่น 3.5"></label></div>' +
@@ -1285,7 +1287,11 @@
       } else {
         const lastW = (logs.length ? logs[logs.length - 1].weight : '') || (lr ? (lr.logs.map(l => l.weight).filter(Boolean).pop() || '') : '');
         const adj = ui.wkAdj[idx] !== undefined ? ui.wkAdj[idx] : (logs.length ? Number(logs[logs.length - 1].value) || it.target : it.target);
-        body = (x.weight === '1' ? '<label class="small" style="display:flex;align-items:center;gap:8px">น้ำหนัก (กก.)<input id="wt-' + idx + '" class="inp" style="height:38px;width:90px;font-size:16px" type="number" inputmode="decimal" step="any" value="' + esc(ui.wkWeight[idx] !== undefined ? ui.wkWeight[idx] : lastW) + '"></label>' : '') +
+        const tm = ui.wkTimer && ui.wkTimer.idx === idx ? ui.wkTimer : null;
+        const tsec = tm ? Math.floor((tm.acc + (tm.start ? Date.now() - tm.start : 0)) / 1000) : 0;
+        body = (x.kind === 'mins' && logs.length < it.sets ? '<div style="display:flex;align-items:center;gap:10px"><span class="wktimer" style="font-size:26px" id="wk-timer-' + idx + '">' + pad(Math.floor(tsec / 60)) + ':' + pad(tsec % 60) + '</span>' +
+          '<button class="btn" style="height:40px;background:' + (tm && tm.start ? '#fca5a5' : '#86efac') + ';color:#111" data-a="wkTimer" data-id="' + idx + '">' + (tm && tm.start ? 'หยุด' : tm ? 'ต่อ' : 'จับเวลา') + '</button></div>' : '') +
+          (x.weight === '1' ? '<label class="small" style="display:flex;align-items:center;gap:8px">น้ำหนัก (กก.)<input id="wt-' + idx + '" class="inp" style="height:38px;width:90px;font-size:16px" type="number" inputmode="decimal" step="any" value="' + esc(ui.wkWeight[idx] !== undefined ? ui.wkWeight[idx] : lastW) + '"></label>' : '') +
           '<div class="wksets">' + Array.from({ length: it.sets }, (_, i) => {
             const l = logs[i];
             if (l) return '<button class="wkset ' + (Number(l.value) >= it.target ? 'done' : 'under') + '" data-a="wkEditSet" data-id="' + l.id + '">' + num(l.value) + '</button>';
@@ -1298,7 +1304,7 @@
       return '<div class="wkcard' + (complete ? ' complete' : '') + '"><div style="display:flex;gap:12px;align-items:center">' +
         '<button data-a="wkEx" data-id="' + it.ex + '" aria-label="ดูรูปและพัฒนาการ">' + exThumb(x, 56) + '</button>' +
         '<div style="flex:1;min-width:0"><div style="font-size:16px;font-weight:600">' + esc(x.name) + (complete ? ' <span class="small" style="color:#4ade80">✓ ครบ</span>' : '') + '</div>' +
-        '<div class="small">' + (x.kind === 'cardio' ? 'เป้า ' + num(it.target) + ' นาที' : it.sets + ' เซ็ต × ' + num(it.target) + ' ' + unit + (it.rest ? ' · พัก ' + it.rest + ' วิ' : '')) + '</div>' +
+        '<div class="small">' + (isTimed(x.kind) ? 'เป้า ' + num(it.target) + ' นาที' : it.sets + ' เซ็ต × ' + num(it.target) + ' ' + unit + (it.rest ? ' · พัก ' + it.rest + ' วิ' : '')) + '</div>' +
         (lr ? '<div class="small" style="color:#7d8590">ครั้งก่อน: ' + fmtLogs(x, lr.logs) + '</div>' : '') + '</div></div>' + body + '</div>';
     };
     return '<main class="page nofilter">' +
@@ -1346,7 +1352,7 @@
       '<span style="font-size:22px;font-weight:700;color:' + (passed ? '#4ade80' : '#fca5a5') + '">' + num(w.score) + '%</span></div>' + scoreBar(w.score, 14) +
       '<div class="sbar-l"><span>0</span><span style="left:80%;transform:translateX(-50%);color:#fff">80 ผ่าน</span><span style="right:0;left:auto">100</span></div></section>' +
       (list.length ? list.map(r => {
-        const unit = r.x.kind === 'cardio' ? ' นาที' : r.x.kind === 'secs' ? ' วิ' : '';
+        const unit = isTimed(r.x.kind) ? ' นาที' : r.x.kind === 'secs' ? ' วิ' : '';
         const key = 'r' + r.ex;
         const val = ui.wkAdj[key] !== undefined ? ui.wkAdj[key] : r.left;
         return '<div class="row" style="padding:8px 8px 8px 12px;opacity:' + (r.left ? 1 : 0.6) + '">' + exThumb(r.x, 36) +
@@ -1374,7 +1380,7 @@
         const x = byId('Exercises', it.ex) || {};
         const unit = KIND_UNIT[x.kind || 'reps'];
         return '<div class="row" style="padding:6px 6px 6px 10px">' + exThumb(x, 40) +
-          '<div class="main"><div style="font-size:15px">' + esc(x.name || '?') + '</div><div class="small">' + (x.kind === 'cardio' ? 'เป้า ' + it.target + ' นาที' : it.sets + ' × ' + it.target + ' ' + unit + (it.rest ? ' · พัก ' + it.rest + ' วิ' : '')) + (x.weight === '1' ? ' · มีน้ำหนัก' : '') + '</div></div>' +
+          '<div class="main"><div style="font-size:15px">' + esc(x.name || '?') + '</div><div class="small">' + (isTimed(x.kind) ? 'เป้า ' + it.target + ' นาที' : it.sets + ' × ' + it.target + ' ' + unit + (it.rest ? ' · พัก ' + it.rest + ' วิ' : '')) + (x.weight === '1' ? ' · มีน้ำหนัก' : '') + '</div></div>' +
           '<button class="mini" data-a="wkItemMove" data-id="' + i + '" data-v="-1" aria-label="เลื่อนขึ้น"' + (i ? '' : ' disabled') + '>↑</button>' +
           '<button class="mini" data-a="wkItemMove" data-id="' + i + '" data-v="1" aria-label="เลื่อนลง"' + (i < f.items.length - 1 ? '' : ' disabled') + '>↓</button>' +
           '<button class="mini" style="color:var(--acc-text);width:40px" data-a="wkItemEdit" data-id="' + i + '">แก้</button>' +
@@ -1398,11 +1404,11 @@
       '<div style="display:flex;gap:10px;align-items:flex-end"><span class="av" style="width:52px;height:52px;font-size:28px">' + esc(f.emoji) + '</span>' +
       '<div class="field" style="flex:1"><label for="f-title">ชื่อท่า</label><input id="f-title" class="inp" value="' + esc(f.title) + '" placeholder="เช่น วิดพื้น" autocomplete="off"></div></div>' +
       '<div class="emojis" style="grid-template-columns:repeat(8,1fr)">' + WK_EMOJIS.map(e => '<button class="' + (f.emoji === e ? 'on' : '') + '" style="font-size:20px" data-a="wkEmoji" data-id="' + e + '">' + e + '</button>').join('') + '</div>' +
-      '<div class="fbox"><div class="frow"><span class="flabel">นับแบบ</span><div class="grid" style="flex:1;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:6px 0">' +
-      [['reps', 'ครั้ง'], ['secs', 'วินาที'], ['cardio', 'คาร์ดิโอ']].map(([k, l]) => '<button class="wopt ' + (f.xkind === k ? 'on' : '') + '" data-a="wkKind" data-id="' + k + '">' + l + '</button>').join('') + '</div></div>' +
-      (f.exOnly ? '' : (f.xkind === 'cardio' ? stepper('target', 'เป้าเวลา', f.target, 'นาที') :
+      '<div class="fbox"><div class="frow"><span class="flabel">นับแบบ</span><div class="grid" style="flex:1;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:6px 0">' +
+      [['reps', 'ครั้ง'], ['secs', 'วินาที'], ['mins', 'นาที (จับเวลา)'], ['cardio', 'คาร์ดิโอ + ระยะทาง']].map(([k, l]) => '<button class="wopt ' + (f.xkind === k ? 'on' : '') + '" data-a="wkKind" data-id="' + k + '">' + l + '</button>').join('') + '</div></div>' +
+      (f.exOnly ? '' : (isTimed(f.xkind) ? stepper('target', 'เป้าเวลา', f.target, 'นาที') :
         stepper('sets', 'จำนวนเซ็ต', f.sets, 'เซ็ต') + stepper('target', 'เป้าต่อเซ็ต', f.target, KIND_UNIT[f.xkind]) + stepper('rest', 'พักระหว่างเซ็ต', f.rest, 'วินาที'))) +
-      (f.xkind !== 'cardio' ? '<div class="frow"><span class="flabel">น้ำหนัก</span><button class="wopt' + (f.weight ? ' on' : '') + '" style="flex:1" data-a="wkWeightToggle">' + (f.weight ? '✓ ถามน้ำหนักทุกเซ็ต' : 'ไม่ใช้น้ำหนัก (แตะเพื่อเปิด)') + '</button></div>' : '') +
+      (!isTimed(f.xkind) ? '<div class="frow"><span class="flabel">น้ำหนัก</span><button class="wopt' + (f.weight ? ' on' : '') + '" style="flex:1" data-a="wkWeightToggle">' + (f.weight ? '✓ ถามน้ำหนักทุกเซ็ต' : 'ไม่ใช้น้ำหนัก (แตะเพื่อเปิด)') + '</button></div>' : '') +
       '</div>' +
       '<div class="field"><div class="lb">รูปท่า</div><div class="imgs">' + tiles.join('') +
       '<label class="thumb add">+ เพิ่มรูป<input id="r-files" type="file" accept="image/*" multiple></label></div>' + (f.processing ? '<div class="small">กำลังเตรียมรูป…</div>' : '') + '</div>' +
@@ -1475,7 +1481,11 @@
     wkTimer: d => {
       const idx = Number(d.id), t = ui.wkTimer;
       if (!t || t.idx !== idx) ui.wkTimer = { idx, start: Date.now(), acc: 0 };
-      else if (t.start) { t.acc += Date.now() - t.start; t.start = 0; }
+      else if (t.start) {
+        t.acc += Date.now() - t.start; t.start = 0;
+        const it = planFor(today())[idx], x = it && byId('Exercises', it.ex);
+        if (x && x.kind === 'mins') ui.wkAdj[idx] = Math.max(1, Math.round(t.acc / 60000));
+      }
       else t.start = Date.now();
       LS.set('wkTimer', ui.wkTimer); render();
     },
@@ -1548,7 +1558,7 @@
     wkDelProg: () => { if (confirm('ลบโปรแกรมนี้? (ประวัติการออกกำลังยังอยู่)')) { const id = form.id; closeSheet(); remove('WkPrograms', id); } },
     // ท่า
     wkEmoji: d => { captureForm(); form.emoji = d.id; renderSheet(); },
-    wkKind: d => { captureForm(); form.xkind = d.id; if (d.id === 'cardio' && (form.target < 5 || form.target === 10)) form.target = 20; renderSheet(); },
+    wkKind: d => { captureForm(); form.xkind = d.id; if (d.id === 'cardio' && (form.target < 5 || form.target === 10)) form.target = 20; if (d.id === 'mins' && form.target === 10) form.target = 2; renderSheet(); },
     wkWeightToggle: () => { captureForm(); form.weight = !form.weight; renderSheet(); },
     wkNum: d => {
       captureForm();
@@ -1581,7 +1591,7 @@
       const exId = f.exId || uid();
       save('Exercises', Object.assign(f.exId ? {} : { owner: me }, { id: exId, name, emoji: f.emoji, kind: f.xkind, weight: f.weight ? '1' : '', detail: (f.detail || '').trim(), images: urls }));
       if (f.exOnly || !f.parent) { closeSheet(); return; }
-      const item = { ex: exId, sets: f.xkind === 'cardio' ? 1 : f.sets, target: f.target, rest: f.xkind === 'cardio' ? 0 : f.rest };
+      const item = { ex: exId, sets: isTimed(f.xkind) ? 1 : f.sets, target: f.target, rest: isTimed(f.xkind) ? 0 : f.rest };
       const p = f.parent;
       if (f.itemIdx >= 0) p.items[f.itemIdx] = item; else p.items.push(item);
       form = p; renderSheet(); $sheet.scrollTop = 0;
@@ -1597,9 +1607,100 @@
       if (left <= 0) { ui.rest = 0; if (navigator.vibrate) navigator.vibrate(200); render(); }
       else if (el) el.textContent = Math.floor(left / 60) + ':' + pad(left % 60);
     }
-    const t = ui.wkTimer, te = document.getElementById('wk-timer');
+    const t = ui.wkTimer, te = t ? document.getElementById('wk-timer-' + t.idx) : null;
     if (t && t.start && te) { const s = Math.floor((t.acc + Date.now() - t.start) / 1000); te.textContent = pad(Math.floor(s / 60)) + ':' + pad(s % 60); }
   }, 500);
+
+  // ---------- แผนออกกำลังสำเร็จรูป: 30 + 30 นาที (จากรูปแผนของพี่) ----------
+  const PLAN_3030 = {
+    title: 'โปรแกรมออกกำลังกาย 30 + 30 นาที',
+    exercises: {
+      gs: ['Goblet Squat', '🦵', 'reps', 1, 'goblet-squat', 'ถือดัมเบลชิดอก ย่อลงหลังตรง'],
+      pu: ['Push-up', '💪', 'reps', 0, 'push-up', 'เป้า 10–15 ครั้ง/เซ็ต'],
+      pl: ['Pull-up', '🧗', 'reps', 0, 'pull-up', 'เป้า 5–8 ครั้ง/เซ็ต'],
+      rdl: ['RDL', '🏋️', 'reps', 1, 'rdl', 'Romanian Deadlift · ดันสะโพกไปหลัง หลังตรง'],
+      db: ['Dead Bug (นับข้างละ)', '🪲', 'reps', 0, 'dead-bug', 'นับข้างละ 10 ครั้ง'],
+      rl: ['Reverse Lunge (นับข้างละ)', '🚶', 'reps', 0, 'reverse-lunge', 'ก้าวถอยหลัง นับข้างละ 10 ครั้ง'],
+      row: ['One-arm Row (นับข้างละ)', '🦾', 'reps', 1, 'one-arm-row', 'นับข้างละ 12 ครั้ง'],
+      fp: ['Floor Press', '🛏️', 'reps', 1, 'floor-press', 'นอนราบ ดันดัมเบลขึ้น'],
+      gb: ['Glute Bridge', '🍑', 'reps', 0, 'glute-bridge', ''],
+      sp: ['Side Plank (นับข้างละ)', '🧱', 'secs', 0, 'side-plank', 'ข้างละ 30 วินาที'],
+      c1: ['Marching', '🚶', 'mins', 0, 'marching', 'เดินยกเข่าอยู่กับที่ · Cardio ไม่กระแทก'],
+      c2: ['Side Step', '↔️', 'mins', 0, 'side-step', 'ก้าวซ้ายขวาสลับกัน'],
+      c3: ['Heel Dig', '🦶', 'mins', 0, 'heel-dig', 'แตะส้นเท้าไปข้างหน้า'],
+      c4: ['Low Knee', '🦵', 'mins', 0, 'low-knee', 'ยกเข่าระดับต่ำ'],
+      c5: ['Shadow Boxing', '🥊', 'mins', 0, 'shadow-boxing', 'ชกอากาศเบาๆ'],
+      m1: ['Cat-Cow', '🐈', 'mins', 0, 'cat-cow', 'ยืดหลัง'],
+      m2: ['90/90 Hip', '🧘', 'mins', 0, 'hip-9090', 'ยืดสะโพก'],
+      m3: ['Hip Flexor', '🧎', 'mins', 0, 'hip-flexor', 'ยืดหน้าสะโพก'],
+      m4: ['Hamstring', '🦵', 'mins', 0, 'hamstring', 'ยืดหลังต้นขา'],
+      m5: ['Shoulder & Ankle Mobility', '🙆', 'mins', 0, 'shoulder-ankle', 'ขยับหัวไหล่และข้อเท้า']
+    },
+    // [ชื่อ, ตัวย่อ, วัน (0=อา), รายการ [ท่า, เซ็ต, เป้า, พัก]]
+    programs: [
+      ['Strength A (เช้า 30 นาที)', 'A', [1, 5], [['gs', 3, 12, 60], ['pu', 3, 12, 60], ['pl', 3, 6, 90], ['rdl', 3, 12, 60], ['db', 2, 10, 45]]],
+      ['Strength B (เช้า 30 นาที) · วันเสาร์ลดเซ็ตได้', 'B', [3, 6], [['rl', 3, 10, 60], ['row', 3, 12, 60], ['fp', 3, 12, 60], ['gb', 3, 15, 45], ['sp', 2, 30, 30]]],
+      ['Cardio ไม่กระแทก 20 นาที (กลางคืน)', '🏃', [1, 2, 3, 4, 5, 6], [['c1', 1, 4, 0], ['c2', 1, 4, 0], ['c3', 1, 4, 0], ['c4', 1, 4, 0], ['c5', 1, 4, 0]]],
+      ['Mobility & Stretching 10 นาที', '🧘', [1, 2, 3, 4, 5], [['m1', 1, 2, 0], ['m2', 1, 2, 0], ['m3', 1, 2, 0], ['m4', 1, 2, 0], ['m5', 1, 2, 0]]]
+    ]
+  };
+
+  function sheetImport() {
+    const f = form;
+    const pr = rows('Practices').filter(p => p.owner === me);
+    const pg = wkPrograms();
+    const chk = (group, id, label, on) => '<button class="item" style="min-height:46px" data-a="impToggle" data-g="' + group + '" data-id="' + id + '">' +
+      '<span style="width:24px;height:24px;border-radius:6px;border:2px solid ' + (on ? '#ef4444' : 'var(--line)') + ';background:' + (on ? '#ef4444' : 'transparent') + ';color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;flex:none">' + (on ? '✓' : '') + '</span>' +
+      '<span style="flex:1;min-width:0">' + label + '</span></button>';
+    return sheetTop('นำเข้าแผนออกกำลัง', 'impRun') + '<div class="form">' +
+      '<section class="wkweek"><strong style="font-size:16px">' + esc(PLAN_3030.title) + '</strong>' +
+      '<div class="small" style="line-height:1.6">จะเพิ่มให้ ' + userEmoji(me) + ' (โปรแกรมของใครของมัน)<br>' +
+      PLAN_3030.programs.map(p => '• <b style="color:var(--text)">' + esc(p[1]) + '</b> ' + esc(p[0]) + ' · ' + p[2].map(d => WDS[d] + '.').join(' ') + ' · ' + p[3].length + ' ท่า').join('<br>') +
+      '<br>• อาทิตย์ พัก<br>มีรูปท่าทั้ง 20 ท่า · ท่าที่ชื่อซ้ำกับของเดิมจะใช้ของเดิม (ประวัติไม่หาย)</div></section>' +
+      '<div class="field"><div class="lb">ลบรายการเดิม (แตะเพื่อเลือก/ไม่เลือก · ช่องสีแดง = จะลบ)</div>' +
+      (pr.length || pg.length ? '<div class="group">' +
+        pr.map(p => chk('p', p.id, esc((p.emoji || '') + ' ' + p.name) + ' <span class="small">· ฝึกฝน</span>', f.delP.includes(p.id))).join('') +
+        pg.map(p => chk('w', p.id, esc(p.name) + ' <span class="small">· โปรแกรมออกกำลัง</span>', f.delW.includes(p.id))).join('') + '</div>'
+        : '<div class="small">ไม่มีรายการเดิมให้ลบ</div>') + '</div>' +
+      '<div class="small" style="line-height:1.6">การลบจะซ่อนรายการจากแอป ข้อมูลยังอยู่ในชีต (คอลัมน์ deleted = 1) ถ้าลบผิดแก้กลับในชีตได้</div>' +
+      '<button class="btn" style="height:50px;background:#f97316;color:#111" data-a="impRun">นำเข้าแผน' + (f.delP.length + f.delW.length ? ' และลบ ' + (f.delP.length + f.delW.length) + ' รายการ' : '') + '</button></div>';
+  }
+
+  const importActions = {
+    openImport: () => openSheet({ kind: 'wkimport', delP: rows('Practices').filter(p => p.owner === me).map(p => p.id), delW: [] }),
+    impToggle: d => {
+      const k = d.g === 'p' ? 'delP' : 'delW';
+      form[k] = form[k].includes(d.id) ? form[k].filter(x => x !== d.id) : form[k].concat(d.id);
+      renderSheet();
+    },
+    impRun: () => {
+      const f = form, n = f.delP.length + f.delW.length;
+      if (!confirm('นำเข้า "' + PLAN_3030.title + '"' + (n ? ' และลบรายการเดิม ' + n + ' รายการ' : '') + '?')) return;
+      f.delP.forEach(id => remove('Practices', id));
+      f.delW.forEach(id => remove('WkPrograms', id));
+      const byName = {};
+      myExercises().forEach(x => { byName[x.name.trim().toLowerCase()] = x.id; });
+      const exId = {};
+      Object.keys(PLAN_3030.exercises).forEach(k => {
+        const [name, emoji, kind, weight, img, detail] = PLAN_3030.exercises[k];
+        const found = byName[name.toLowerCase()];
+        exId[k] = found || uid();
+        const row = { id: exId[k], name, emoji, kind, weight: weight ? '1' : '', detail };
+        const cur = found && byId('Exercises', found);
+        if (!cur || !splitList(cur.images).length) row.images = 'wk/' + img + '.jpg';
+        if (!found) row.owner = me;
+        save('Exercises', row);
+      });
+      const base = wkPrograms().length;
+      PLAN_3030.programs.forEach(([name, letter, days, items], i) => {
+        save('WkPrograms', { id: uid(), owner: me, name, letter, days: days.slice().sort(), active: '1', sort: base + i + 1,
+          items: JSON.stringify(items.map(([k, sets, target, rest]) => ({ ex: exId[k], sets, target, rest }))) });
+      });
+      closeSheet();
+      ui.view = 'training'; ui.trainTab = 'wk'; LS.set('trainTab', 'wk'); ui.resetScroll = true; render();
+      toast('นำเข้าแผนแล้ว ' + PLAN_3030.programs.length + ' โปรแกรม · ' + Object.keys(PLAN_3030.exercises).length + ' ท่า');
+    }
+  };
 
   // ---------- หน้า: ตั้งค่า ----------
   function viewSettings() {
@@ -1614,6 +1715,8 @@
       '<section class="field"><div class="lb">แท็ก · แตะเพื่อเปลี่ยนชื่อหรือลบ</div><div style="display:flex;gap:6px;flex-wrap:wrap">' +
       tags().map(t => '<button class="chip big" style="color:var(--text)" data-a="editTag" data-id="' + esc(t.id) + '">#' + esc(t.name) + '</button>').join('') +
       '<button class="chip big" style="border-style:dashed;color:var(--acc-text)" data-a="newTag">+ แท็กใหม่</button></div></section>' +
+      '<section class="field"><div class="lb">ออกกำลังกาย</div><div class="group">' +
+      '<button class="item" data-a="openImport" style="color:var(--acc-text)">นำเข้าแผนออกกำลัง 30 + 30 นาที</button></div></section>' +
       '<section class="field"><div class="lb">ระบบ</div><div class="group">' +
       '<div class="item"><span style="flex:1">เวลาเริ่มวันใหม่</span><span class="sub">02:00 น.</span></div>' +
       '<div class="item"><span style="flex:1">สถานะ</span>' + syncPill() + '</div>' +
@@ -1738,7 +1841,7 @@
   function renderSheet() {
     if (!form) return;
     const y = document.getElementById('sheet').scrollTop;
-    $sheet.innerHTML = ({ task: sheetTask, user: sheetUser, project: sheetProject, sub: sheetSub, review: sheetReview, prac: sheetPrac, wkprog: sheetWkProg, wkitem: sheetWkItem, wkset: sheetWkSet })[form.kind]();
+    $sheet.innerHTML = ({ task: sheetTask, user: sheetUser, project: sheetProject, sub: sheetSub, review: sheetReview, prac: sheetPrac, wkprog: sheetWkProg, wkitem: sheetWkItem, wkset: sheetWkSet, wkimport: sheetImport })[form.kind]();
     $sheet.scrollTop = y;
   }
   function openSheet(f) {
@@ -1953,7 +2056,7 @@
     }
   };
 
-  Object.assign(actions, projectActions, trainingActions, workoutActions);
+  Object.assign(actions, projectActions, trainingActions, workoutActions, importActions);
 
   document.addEventListener('click', e => {
     if (ui.whoOpen && !e.target.closest('.whopop, [data-a="whoToggle"]')) {
