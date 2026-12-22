@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.9.2';
+  const VERSION = '0.9.3';
   const DAY_START_HOUR = 2; // ข้ามวันตอนตี 2
   const TABLES = ['Users', 'Tags', 'Tasks', 'Recurring', 'Projects', 'Subtasks', 'Reviews', 'Practices', 'PracticeLogs', 'Exercises', 'WkPrograms', 'WkLogs', 'WkSessions'];
   const PC = { 1: '#d1d5db', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
@@ -220,18 +220,24 @@
           body: JSON.stringify({ key: KEY, ops: batch.map(q => ({ op: 'upsert', table: q.table, row: q.row })) })
         });
         if (!res || !res.ok) throw new Error((res && res.error) || 'บันทึกไม่สำเร็จ');
-        // ถ้า Apps Script ยังไม่รู้จักตารางใหม่ เก็บรายการนั้นไว้ก่อน ไม่ทิ้ง
+        // รายการที่สคริปต์บันทึกไม่ได้ เก็บไว้ในเครื่องก่อน ไม่ทิ้ง (ลองใหม่ได้ 20 ครั้ง)
         const keepOps = [];
+        let firstErr = '';
         (res.results || []).forEach((r, i) => {
-          if (r && r.ok === false) {
+          if (r && r.ok === false && batch[i]) {
             console.warn('op failed', r);
-            if (/unknown table/.test(r.error || '') && batch[i]) keepOps.push(batch[i]);
+            firstErr = firstErr || (r.error || '');
+            batch[i].fails = (batch[i].fails || 0) + 1;
+            if (batch[i].fails < 20) keepOps.push(batch[i]);
           }
         });
+        ui.serverVersion = res.version || 'เก่ากว่า 0.9.3';
         queue.splice(0, batch.length);
         if (keepOps.length) {
           queue.push(...keepOps); inflight = 0; LS.set('queue', queue);
-          throw new Error('ต้องอัปเดต Apps Script (Code.gs) ก่อน ข้อมูลออกกำลังจะเก็บรอไว้ในเครื่อง');
+          throw new Error(/unknown table/.test(firstErr)
+            ? 'ต้องอัปเดต Apps Script (Code.gs) ก่อน · ข้อมูลยังเก็บรอไว้ในเครื่อง'
+            : 'สคริปต์บันทึกไม่ได้: ' + firstErr + ' · ข้อมูลยังเก็บรอไว้ในเครื่อง');
         }
         inflight = 0;
         LS.set('queue', queue);
@@ -239,6 +245,7 @@
       const since = lastSync ? new Date(Date.parse(lastSync) - 15000).toISOString() : '';
       const r = await http(API + '?key=' + encodeURIComponent(KEY) + (since ? '&since=' + encodeURIComponent(since) : ''));
       if (!r || !r.ok) throw new Error((r && r.error) || 'โหลดข้อมูลไม่สำเร็จ');
+      ui.serverVersion = r.version || 'เก่ากว่า 0.9.3';
       merge(r.data, !lastSync);
       lastSync = r.serverTime; LS.set('lastSync', lastSync);
       ui.sync = queue.length ? 'saving' : 'ok'; ui.syncErr = '';
@@ -1721,6 +1728,8 @@
       '<div class="item"><span style="flex:1">เวลาเริ่มวันใหม่</span><span class="sub">02:00 น.</span></div>' +
       '<div class="item"><span style="flex:1">สถานะ</span>' + syncPill() + '</div>' +
       (ui.syncErr ? '<div class="item"><span class="small" style="color:var(--bad)">' + esc(ui.syncErr) + '</span></div>' : '') +
+      '<div class="item"><span style="flex:1">เวอร์ชัน Apps Script</span><span class="sub" style="color:' + (ui.serverVersion && /^0\.9\.[3-9]|^[1-9]/.test(ui.serverVersion) ? 'var(--ok)' : '#fb923c') + '">' + esc(ui.serverVersion || '-') + '</span></div>' +
+      (queue.length ? '<div class="item"><span style="flex:1">รอส่งเข้าชีต</span><span class="sub" style="color:#fb923c">' + queue.length + ' รายการ</span></div>' : '') +
       '<div class="item"><span style="flex:1">ซิงก์ล่าสุด</span><span class="sub">' + (lastSync ? timeText(lastSync) : '-') + '</span></div>' +
       '<button class="item" data-a="syncNow" style="color:var(--acc-text)">ซิงก์ตอนนี้</button>' +
       '<button class="item" data-a="reloadAll" style="color:var(--acc-text)">ล้างข้อมูลในเครื่องแล้วโหลดใหม่</button>' +
