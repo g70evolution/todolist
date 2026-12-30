@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.9.4';
+  const VERSION = '0.9.5';
   const DAY_START_HOUR = 2; // ข้ามวันตอนตี 2
   const TABLES = ['Users', 'Tags', 'Tasks', 'Recurring', 'Projects', 'Subtasks', 'Reviews', 'Practices', 'PracticeLogs', 'Exercises', 'WkPrograms', 'WkLogs', 'WkSessions'];
   const PC = { 1: '#d1d5db', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
@@ -1736,6 +1736,10 @@
       '<button class="chip big" style="border-style:dashed;color:var(--acc-text)" data-a="newTag">+ แท็กใหม่</button></div></section>' +
       '<section class="field"><div class="lb">ออกกำลังกาย</div><div class="group">' +
       '<button class="item" data-a="openImport" style="color:var(--acc-text)">นำเข้าแผนออกกำลัง 30 + 30 นาที</button></div></section>' +
+      '<section class="field"><div class="lb">หน้าจอไม่ดับ (เหมือนเปิดยูทูปทิ้งไว้)</div><div class="tabs" style="grid-template-columns:repeat(3,1fr)">' +
+      [['always', 'ตลอดที่เปิดแอป'], ['workout', 'ตอนออกกำลัง'], ['off', 'ปิด']].map(([k, l]) => '<button class="' + (wakeMode() === k ? 'on' : '') + '" data-a="wakeMode" data-id="' + k + '">' + l + '</button>').join('') + '</div>' +
+      ('wakeLock' in navigator ? '<div class="small">' + (wakeLock ? '● ตอนนี้จอจะไม่ดับเอง' : 'จอดับตามการตั้งค่าของเครื่อง') + ' · ใช้แบตมากขึ้นเล็กน้อย</div>'
+        : '<div class="small" style="color:#fb923c">เครื่อง/เบราว์เซอร์นี้ยังไม่รองรับ (ต้องเป็น iOS 16.4 ขึ้นไป)</div>') + '</section>' +
       '<section class="field"><div class="lb">ระบบ</div><div class="group">' +
       '<div class="item"><span style="flex:1">เวลาเริ่มวันใหม่</span><span class="sub">02:00 น.</span></div>' +
       '<div class="item"><span style="flex:1">สถานะ</span>' + syncPill() + '</div>' +
@@ -1956,6 +1960,25 @@
     if (ring) { ring.classList.add('ticking'); setTimeout(fn, 230); } else fn();
   }
 
+  // ---------- หน้าจอไม่ดับ (Screen Wake Lock) ----------
+  let wakeLock = null, wakeBusy = false;
+  const wakeMode = () => LS.get('wake', 'always');
+  async function updateWakeLock() {
+    if (!('wakeLock' in navigator) || wakeBusy) return;
+    const m = wakeMode();
+    const want = !document.hidden && (m === 'always' || (m === 'workout' && (ui.view === 'wksession' || ui.view === 'wkrepair')));
+    wakeBusy = true;
+    try {
+      if (want && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      } else if (!want && wakeLock) {
+        const w = wakeLock; wakeLock = null; await w.release();
+      }
+    } catch (e) { wakeLock = null; }
+    wakeBusy = false;
+  }
+
   // ---------- การกดปุ่ม ----------
   const actions = {
     nav: d => { ui.view = d.v; ui.resetScroll = true; render(); },
@@ -1981,6 +2004,7 @@
     whoToggle: () => { ui.whoOpen = !ui.whoOpen; render(); },
     tasksTab: d => { ui.tasksTab = d.id; render(); },
     histFilter: d => { ui.histFilter = d.id; render(); },
+    wakeMode: d => { LS.set('wake', d.id); updateWakeLock().then(render); },
     syncNow: () => { ui.syncErr = ''; scheduleSync(0); },
 
     // ฟอร์มงาน
@@ -2140,11 +2164,13 @@
     if (newPage) newPage.scrollTop = scrollY;
     Object.keys(keep).forEach(id => { const el = document.getElementById(id); if (el && !el.value && id !== 'sub-add-x') el.value = keep[id]; });
     if (focusId) { const el = document.getElementById(focusId); if (el) el.focus({ preventScroll: true }); }
+    updateWakeLock();
   }
 
   // ---------- เริ่มทำงาน ----------
   let shownDay = today();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); scheduleSync(0); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); scheduleSync(0); } updateWakeLock(); });
+  document.addEventListener('click', () => updateWakeLock(), true); // บางเครื่องต้องมีการแตะก่อนถึงจะยอมให้จอไม่ดับ
   window.addEventListener('online', () => scheduleSync(0));
   setInterval(() => {
     if (document.hidden) return;
