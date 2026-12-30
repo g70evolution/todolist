@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.9.3';
+  const VERSION = '0.9.4';
   const DAY_START_HOUR = 2; // ข้ามวันตอนตี 2
   const TABLES = ['Users', 'Tags', 'Tasks', 'Recurring', 'Projects', 'Subtasks', 'Reviews', 'Practices', 'PracticeLogs', 'Exercises', 'WkPrograms', 'WkLogs', 'WkSessions'];
   const PC = { 1: '#d1d5db', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
@@ -554,7 +554,7 @@
         return '<article class="review"><div style="display:flex;justify-content:space-between;align-items:center" class="small"><span>' + userEmoji(r.user_id) + ' · ' +
           (r.created_at ? thDate(logicalDate(new Date(r.created_at))) : '') + '</span><button class="small" style="color:var(--acc-text);padding:6px 0 6px 12px" data-a="editReview" data-id="' + r.id + '">แก้ไข</button></div>' +
           (r.text ? '<p style="margin:0;font-size:14px;line-height:1.55;white-space:pre-wrap">' + esc(r.text) + '</p>' : '') +
-          (imgs.length ? '<div class="imgs">' + imgs.map(u => '<a href="' + esc(u.replace(/sz=w\d+/, 'sz=w2000')) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" loading="lazy" alt="รูปรีวิว"></a>').join('') + '</div>' : '') +
+          (imgs.length ? '<div class="imgs">' + imgs.map(u => '<button data-a="imgView" data-src="' + esc(u.replace(/sz=w\d+/, 'sz=w2000')) + '"><img src="' + esc(u) + '" loading="lazy" alt="รูปรีวิว"></button>').join('') + '</div>' : '') +
           '</article>';
       }).join('') : emptyBox('ยังไม่มีรีวิว')) + '</section>' +
       '</main>';
@@ -1168,9 +1168,9 @@
       else if (st.ended) state = st.done + '/' + st.total;
       else if (isToday) state = 'วันนี้';
       else if (d < td && st.total) state = st.done ? st.done + '/' + st.total : 'พลาด';
-      days.push('<div class="wkday' + (isToday ? ' today' : '') + '"><span class="small">' + WDS[parseYmd(d).getDay()] + '</span>' +
+      days.push('<button class="wkday' + (isToday ? ' today' : '') + '" data-a="wkOpenDay" data-id="' + d + '"><span class="small">' + WDS[parseYmd(d).getDay()] + '</span>' +
         '<span class="b" style="color:' + (badge.indexOf('🔧') >= 0 ? '#fca5a5' : badge ? '#fdba74' : '#4b5260') + '">' + (esc(badge) || '–') + '</span>' +
-        '<span class="small" style="font-size:11px;color:' + (state === '✓' ? '#4ade80' : state === 'พลาด' ? '#f87171' : 'var(--mute)') + '">' + state + '</span></div>');
+        '<span class="small" style="font-size:11px;color:' + (state === '✓' ? '#4ade80' : state === 'พลาด' ? '#f87171' : 'var(--mute)') + '">' + state + '</span></button>');
     }
     const st = dayStats(td);
     const rep = needRepair();
@@ -1180,7 +1180,7 @@
     return '<section class="wkweek"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">' +
       '<span style="font-size:15px;font-weight:600">สัปดาห์นี้ · ' + thDate(mon, false).replace(/^\S+ /, '') + '–' + thDate(addDays(mon, 6), false).replace(/^\S+ /, '') + '</span>' +
       '<span style="font-size:13px;color:#fdba74;font-weight:600">🔥 ต่อเนื่อง ' + streak + ' สัปดาห์</span></div>' +
-      '<div class="wkdays">' + days.join('') + '</div>' +
+      '<div class="wkdays">' + days.join('') + '</div><div class="small" style="margin-top:-4px">แตะวันเพื่อดูหรือทำย้อนหลัง</div>' +
       (ws.has ? '<div style="display:flex;align-items:center;gap:10px">' + scoreBar(ws.score, 8) + '<span style="font-size:13px;font-weight:700;flex:none">คะแนน ' + num(ws.score) + '%</span></div>' +
         '<div class="small" style="line-height:1.5">คะแนน = เฉลี่ย % ของทุกท่า (ทำได้ ÷ เป้าทั้งสัปดาห์) · ถึง 80% = ผ่าน ได้ 🔥 · ถ้าเช้าวันอาทิตย์ยังไม่ถึงจะมีโปรแกรมซ่อม</div>' : '') +
       (rep ? '<button class="btn" style="background:#7f1d1d;color:#fecaca;width:100%" data-a="wkOpenRepair">🔧 เริ่มโปรแกรมซ่อม ›</button>'
@@ -1243,10 +1243,10 @@
     const imgs = splitList(x.images);
     return '<main class="page nofilter">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin:-6px 0 -8px">' +
-      '<button class="icon-btn" data-a="wkHome" style="color:var(--acc-text);width:auto;gap:2px;margin-left:-6px">' + ICON.back + 'ออกกำลัง</button>' +
+      '<button class="icon-btn" data-a="wkExBack" style="color:var(--acc-text);width:auto;gap:2px;margin-left:-6px">' + ICON.back + (ui.exFrom === 'wksession' ? 'กลับไปออกกำลัง' : 'ออกกำลัง') + '</button>' +
       '<button class="skip" data-a="wkEditEx" data-id="' + x.id + '">แก้ไขท่า</button></div>' +
       '<h1 style="margin:0;font-size:24px">' + esc(x.emoji || '') + ' ' + esc(x.name) + '</h1>' +
-      (imgs.length ? '<div class="imgs">' + imgs.map(u => '<a href="' + esc(u.replace(/sz=w\d+/, 'sz=w2000')) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" alt="รูปท่า" loading="lazy"></a>').join('') + '</div>' : '') +
+      (imgs.length ? '<div class="imgs">' + imgs.map(u => '<button data-a="imgView" data-src="' + esc(u.replace(/sz=w\d+/, 'sz=w2000')) + '"><img src="' + esc(u) + '" alt="รูปท่า" loading="lazy"></button>').join('') + '</div>' : '') +
       (x.detail ? '<p style="margin:0;font-size:14px;color:#b4bac3;line-height:1.55;white-space:pre-wrap">' + esc(x.detail) + '</p>' : '') +
       '<div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">' +
       '<div class="stat"><div class="small">ดีที่สุด/เซ็ต</div><div class="big" style="font-size:22px">' + (best ? num(best) : '–') + '</div><div class="small" style="font-size:11px">' + (bestLog ? thDate(bestLog.date, false) : unit) + '</div></div>' +
@@ -1260,15 +1260,17 @@
         return '<div class="row" style="font-size:14px"><span style="width:96px;color:var(--mute);flex:none">' + thDate(d, false) + '</span><span style="flex:1">' + fmtLogs(x, ls) + '</span>' +
           '<strong>' + num(ls.reduce((a, l) => a + (Number(l.value) || 0), 0)) + '</strong></div>';
       }).join('')) : '') +
+      (ui.exFrom === 'wksession' ? '<button class="btn" style="height:50px;background:#f97316;color:#111" data-a="wkExBack">‹ กลับไปการออกกำลังของ' + (sessDate() === today() ? 'วันนี้' : ' ' + thDate(sessDate())) + '</button>' : '') +
       '</main>';
   }
 
   // ----- หน้าระหว่างออกกำลัง -----
+  const sessDate = () => ui.wkDate || today();
   function viewWkSession() {
-    const td = today(), st = dayStats(td);
+    const td = sessDate(), st = dayStats(td), back = ui.wkDate ? 'wkHome' : 'wkBackToday';
     if (!st.plan.length) {
-      return '<main class="page nofilter"><div class="hdr" style="align-items:center;justify-content:flex-start"><button class="icon-btn" data-a="nav" data-v="today" style="color:var(--acc-text);margin-left:-12px">' + ICON.back + '</button><h1>ออกกำลัง</h1></div>' +
-        emptyBox('วันนี้ไม่มีโปรแกรม เป็นวันพัก 😴') + '</main>';
+      return '<main class="page nofilter"><div class="hdr" style="align-items:center;justify-content:flex-start"><button class="icon-btn" data-a="' + back + '" style="color:var(--acc-text);margin-left:-12px">' + ICON.back + '</button><h1>ออกกำลัง</h1></div>' +
+        emptyBox((td === today() ? 'วันนี้' : thDate(td)) + ' ไม่มีโปรแกรม เป็นวันพัก 😴') + '</main>';
     }
     const items = st.plan.map((it, idx) => ({ it, idx, logs: itemLogs(it, td), x: byId('Exercises', it.ex) || { name: '(ท่าที่ถูกลบ)', kind: 'reps' } }));
     items.sort((a, b) => (a.logs.length >= a.it.sets) - (b.logs.length >= b.it.sets) || a.idx - b.idx);
@@ -1316,16 +1318,17 @@
     };
     return '<main class="page nofilter">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin:-6px 0 -10px">' +
-      '<button class="icon-btn" data-a="nav" data-v="today" style="color:var(--acc-text);width:auto;gap:2px;margin-left:-6px">' + ICON.back + 'กลับ</button>' +
+      '<button class="icon-btn" data-a="' + back + '" style="color:var(--acc-text);width:auto;gap:2px;margin-left:-6px">' + ICON.back + 'กลับ</button>' +
       '<span class="small">' + (first ? '⏱ เริ่ม ' + timeText(first) : '') + '</span></div>' +
       '<header><h1 style="margin:0;font-size:22px">' + esc(planNames(td)) + '</h1>' +
+      (td !== today() ? '<div class="wkdone" style="background:#2a1f12;color:#fdba74">ทำย้อนหลังของ ' + thDate(td) + ' · บันทึกจะนับเป็นของวันนั้น</div>' : '') +
       '<div class="small">' + thDate(td) + ' · ปรับ − / + ให้ตรงกับที่ทำได้ แล้วแตะตัวเลขสีส้มเพื่อบันทึก · แตะเลขที่บันทึกแล้วเพื่อแก้</div></header>' +
       '<div style="display:flex;align-items:center;gap:10px"><div class="pbar-bg" style="height:10px"><div style="width:' + pct + '%;background:#f97316"></div></div>' +
       '<span style="font-size:14px;font-weight:700;flex:none">' + st.done + '/' + st.total + ' เซ็ต</span></div>' +
       (st.ended ? '<div class="wkdone">✓ จบการออกกำลังวันนี้แล้ว · ยังบันทึกเพิ่มได้</div>' : '') +
       items.map(card).join('') +
       '<div style="display:flex;gap:8px"><button class="btn" style="flex:1;height:50px;background:#166534;color:#dcfce7" data-a="wkEnd">จบการออกกำลังวันนี้</button>' +
-      '<button class="btn" style="width:96px;height:50px;background:none;border:1px solid var(--line)" data-a="nav" data-v="today">กลับ</button></div>' +
+      '<button class="btn" style="width:96px;height:50px;background:none;border:1px solid var(--line)" data-a="' + back + '">กลับ</button></div>' +
       '</main>' + restBar();
   }
   function restBar() {
@@ -1465,9 +1468,18 @@
     plusSub: () => { const el = document.getElementById('sub-add'); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } },
     wkTab: d => { ui.trainTab = d.id; LS.set('trainTab', ui.trainTab); ui.resetScroll = true; render(); },
     wkHome: () => { ui.view = 'training'; ui.trainTab = 'wk'; LS.set('trainTab', 'wk'); ui.resetScroll = true; render(); },
-    wkOpen: () => { ui.view = 'wksession'; ui.resetScroll = true; render(); },
+    wkOpen: () => { ui.wkDate = null; ui.wkAdj = {}; ui.view = 'wksession'; ui.resetScroll = true; render(); },
+    wkOpenDay: d => {
+      if (d.id > today()) { toast('ยังไม่ถึงวัน ' + thDate(d.id, false)); return; }
+      if (!planFor(d.id).length) { toast(thDate(d.id, false) + ' เป็นวันพัก'); return; }
+      ui.wkDate = d.id === today() ? null : d.id; ui.wkAdj = {}; ui.wkWeight = {}; ui.rest = 0;
+      ui.view = 'wksession'; ui.resetScroll = true; render();
+    },
+    wkBackToday: () => { ui.view = 'today'; ui.resetScroll = true; render(); },
+    imgView: d => showImage(d.src),
     wkOpenRepair: () => { ui.view = 'wkrepair'; ui.resetScroll = true; render(); },
-    wkEx: d => { ui.view = 'wkex'; ui.exId = d.id; ui.resetScroll = true; render(); },
+    wkEx: d => { ui.exFrom = ui.view === 'wksession' ? 'wksession' : 'training'; ui.view = 'wkex'; ui.exId = d.id; ui.resetScroll = true; render(); },
+    wkExBack: () => { ui.view = ui.exFrom === 'wksession' ? 'wksession' : 'training'; if (ui.view === 'training') { ui.trainTab = 'wk'; } ui.resetScroll = true; render(); },
     wkAdj: d => {
       const btn = document.querySelector('[data-a="wkSaveSet"][data-id="' + d.id + '"]');
       const cur = ui.wkAdj[d.id] !== undefined ? ui.wkAdj[d.id] : Number(btn ? btn.dataset.v : 0);
@@ -1475,7 +1487,7 @@
       render();
     },
     wkSaveSet: d => {
-      const idx = Number(d.id), td = today(), it = planFor(td)[idx];
+      const idx = Number(d.id), td = sessDate(), it = planFor(td)[idx];
       if (!it) return;
       const logs = itemLogs(it, td);
       const wEl = document.getElementById('wt-' + idx);
@@ -1490,14 +1502,14 @@
       if (!t || t.idx !== idx) ui.wkTimer = { idx, start: Date.now(), acc: 0 };
       else if (t.start) {
         t.acc += Date.now() - t.start; t.start = 0;
-        const it = planFor(today())[idx], x = it && byId('Exercises', it.ex);
+        const it = planFor(sessDate())[idx], x = it && byId('Exercises', it.ex);
         if (x && x.kind === 'mins') ui.wkAdj[idx] = Math.max(1, Math.round(t.acc / 60000));
       }
       else t.start = Date.now();
       LS.set('wkTimer', ui.wkTimer); render();
     },
     wkSaveCardio: d => {
-      const idx = Number(d.id), td = today(), it = planFor(td)[idx];
+      const idx = Number(d.id), td = sessDate(), it = planFor(td)[idx];
       const m = Number(String(document.getElementById('cm-' + idx).value).replace(',', '.'));
       const dist = String(document.getElementById('cd-' + idx).value || '').replace(',', '.');
       if (!(m > 0)) { alert('กรุณาใส่เวลาเป็นนาที'); return; }
@@ -1519,11 +1531,11 @@
     },
     wkDelSet: () => { if (confirm('ลบบันทึกนี้?')) { const id = form.id; closeSheet(); remove('WkLogs', id); } },
     wkEnd: () => {
-      const td = today(), st = dayStats(td);
-      if (st.done < st.total && !confirm('วันนี้ต้องการจบการออกกำลังกายแล้วใช่ไหม?\n(ทำไป ' + st.done + '/' + st.total + ' เซ็ต)')) return;
+      const td = sessDate(), st = dayStats(td);
+      if (st.done < st.total && !confirm((td === today() ? 'วันนี้' : thDate(td)) + ' ต้องการจบการออกกำลังกายแล้วใช่ไหม?\n(ทำไป ' + st.done + '/' + st.total + ' เซ็ต)')) return;
       ensureSnapshot(td);
       save('WkSessions', { id: me + '_' + td, ended_at: new Date().toISOString() });
-      ui.rest = 0; ui.view = 'today'; ui.resetScroll = true; render();
+      ui.rest = 0; ui.view = ui.wkDate ? 'training' : 'today'; ui.wkDate = null; ui.resetScroll = true; render();
       toast('บันทึกการออกกำลังวันนี้แล้ว ' + st.done + '/' + st.total + ' เซ็ต');
     },
     wkRAdj: d => {
@@ -1932,6 +1944,12 @@
     el.className = 'show' + (ui.view === 'today' || ui.view === 'tasks' || ui.view === 'training' ? '' : ' low');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { el.className = ''; toastUndo = null; }, 4000);
+  }
+  function showImage(src) {
+    let el = document.getElementById('lightbox');
+    if (!el) { el = document.createElement('div'); el.id = 'lightbox'; document.body.appendChild(el); el.addEventListener('click', () => { el.hidden = true; el.innerHTML = ''; }); }
+    el.innerHTML = '<img src="' + esc(src) + '" alt=""><button aria-label="ปิด">✕ ปิด</button>';
+    el.hidden = false;
   }
   function tickThen(el, fn) {
     const ring = el && el.querySelector('.ring');
