@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.9.5';
+  const VERSION = '0.9.6';
   const DAY_START_HOUR = 2; // ข้ามวันตอนตี 2
   const TABLES = ['Users', 'Tags', 'Tasks', 'Recurring', 'Projects', 'Subtasks', 'Reviews', 'Practices', 'PracticeLogs', 'Exercises', 'WkPrograms', 'WkLogs', 'WkSessions'];
   const PC = { 1: '#d1d5db', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
@@ -1014,6 +1014,56 @@
     delPrac: () => { if (confirm('ลบรายการฝึกฝนนี้?')) { const id = form.id; closeSheet(); remove('Practices', id); } }
   };
 
+  // ---------- ภาพเคลื่อนไหว + คำแนะนำท่า ----------
+  // m = กล้ามเนื้อที่ใช้ · b = จังหวะหายใจ · f = รู้สึกตึงตรงไหน (ท่ายืด) · c = จุดสังเกต
+  const COACH = {
+    'goblet-squat': { m: 'ต้นขาหน้า (Quadriceps) · ก้น (Glutes) · แกนกลางลำตัว', b: 'หายใจเข้าตอนย่อลง · หายใจออกตอนดันตัวขึ้น', c: 'ถือดัมเบลชิดอก อกตั้ง เข่าไปทางเดียวกับปลายเท้า ส้นเท้าไม่ลอย' },
+    'push-up': { m: 'อก · หลังแขน (Triceps) · ไหล่ด้านหน้า · แกนกลางลำตัว', b: 'หายใจเข้าตอนลดตัวลง · หายใจออกตอนดันขึ้น', c: 'ลำตัวตรงตั้งแต่หัวถึงส้นเท้า ไม่แอ่นหรือโก่งสะโพก · ทำไม่ไหววางเข่าได้' },
+    'pull-up': { m: 'หลังปีก (Lats) · หลังส่วนบน · ต้นแขนหน้า (Biceps)', b: 'หายใจออกตอนดึงขึ้น · หายใจเข้าตอนลดตัวลงช้าๆ', c: 'เริ่มจากดึงสะบักลงก่อน ไม่เหวี่ยงตัว ลงจนแขนเกือบตึง' },
+    'rdl': { m: 'หลังต้นขา (Hamstrings) · ก้น · หลังส่วนล่าง', b: 'หายใจเข้าตอนก้มลง · หายใจออกตอนดันสะโพกกลับมายืน', c: 'หลังตรงตลอด ดันสะโพกไปด้านหลัง ดัมเบลเลื่อนชิดขา เข่างอเล็กน้อย ลงจนตึงหลังขา' },
+    'dead-bug': { m: 'กล้ามท้องชั้นลึก (แกนกลางลำตัว)', b: 'หายใจออกตอนเหยียดแขน-ขา · หายใจเข้าตอนดึงกลับ', c: 'หลังส่วนล่างแนบพื้นตลอด เหยียดแขนกับขาฝั่งตรงข้ามช้าๆ' },
+    'reverse-lunge': { m: 'ต้นขาหน้า · ก้น · กล้ามเนื้อทรงตัว', b: 'หายใจเข้าตอนก้าวถอยลง · หายใจออกตอนดันกลับมายืน', c: 'ลำตัวตั้งตรง เข่าหน้าอยู่เหนือข้อเท้า เข่าหลังลงใกล้พื้น' },
+    'one-arm-row': { m: 'หลังปีก · หลังส่วนบน · ต้นแขนหน้า', b: 'หายใจออกตอนดึงดัมเบลขึ้น · หายใจเข้าตอนลดลง', c: 'หลังขนานพื้น ดึงศอกชิดลำตัวไปทางสะโพก ไม่บิดลำตัว' },
+    'floor-press': { m: 'อก · หลังแขน (Triceps) · ไหล่ด้านหน้า', b: 'หายใจออกตอนดันขึ้น · หายใจเข้าตอนลดลงจนศอกแตะพื้น', c: 'ศอกกางประมาณ 45° จากลำตัว ดันขึ้นตรงเหนืออก' },
+    'glute-bridge': { m: 'ก้น (Glutes) · หลังต้นขา', b: 'หายใจออกตอนยกสะโพก · หายใจเข้าตอนลดลง', c: 'ดันส้นเท้า บีบก้นค้างด้านบน 1–2 วินาที ไม่แอ่นหลัง' },
+    'side-plank': { m: 'กล้ามท้องด้านข้าง (Obliques) · สะโพกด้านข้าง', b: 'หายใจสม่ำเสมอ ไม่กลั้นหายใจ', c: 'ศอกอยู่ใต้ไหล่ ลำตัวตรงเป็นเส้นเดียว ไม่ปล่อยสะโพกตก' },
+    'marching': { m: 'ขา · สะโพก · หัวใจและปอด', b: 'หายใจทางจมูกสม่ำเสมอ ยังพูดเป็นประโยคได้ (หนัก 2–3/10)', c: 'ยกเข่าขึ้นใกล้ระดับสะโพก แกว่งแขนสลับ' },
+    'side-step': { m: 'ขา · ก้นด้านข้าง · หัวใจและปอด', b: 'หายใจสม่ำเสมอ ไม่ต้องเหนื่อยหอบ', c: 'ย่อเข่าเล็กน้อย ก้าวออกข้างแล้วชิดเท้า แกว่งแขนตาม' },
+    'heel-dig': { m: 'หน้าแข้ง · น่อง · ต้นขา', b: 'หายใจสม่ำเสมอ', c: 'แตะส้นเท้าไปข้างหน้า ปลายเท้าชี้ขึ้น สลับซ้าย-ขวา' },
+    'low-knee': { m: 'ขา · แกนกลางลำตัว · หัวใจและปอด', b: 'หายใจสม่ำเสมอตามจังหวะ', c: 'ยกเข่าต่ำๆ จังหวะเร็ว ลงเท้าเบาๆ' },
+    'shadow-boxing': { m: 'ไหล่ · แขน · แกนกลางลำตัว', b: 'หายใจออกสั้นๆ ทุกครั้งที่ต่อย', c: 'การ์ดไว้ที่หน้า ต่อยไม่สุดแขน (ไม่ล็อกศอก) บิดสะโพกตามเล็กน้อย' },
+    'cat-cow': { f: 'ตอนโก่งหลัง (แมว): ตึงหลังส่วนบนและระหว่างสะบัก · ตอนแอ่นหลัง (วัว): ยืดหน้าท้องและอก', b: 'หายใจเข้าตอนแอ่นหลัง เงยหน้า · หายใจออกตอนโก่งหลัง ก้มหน้า', c: 'มืออยู่ใต้ไหล่ เข่าอยู่ใต้สะโพก ขยับช้าๆ ทีละข้อกระดูก' },
+    'hip-9090': { f: 'ขาหน้า: ตึงสะโพกด้านนอก/ก้น · ขาหลัง: ตึงขาหนีบและสะโพกด้านใน', b: 'หายใจเข้าลึก หายใจออกช้าๆ ตอนโน้มตัวไปหาขาหน้า', c: 'นั่งพื้น เข่าทั้งสองงอ 90° แล้วล้มเข่าสลับซ้าย-ขวาช้าๆ' },
+    'hip-flexor': { f: 'ตึงด้านหน้าสะโพกของขาที่คุกเข่า (ขาหลัง)', b: 'หายใจเข้าลึก หายใจออกตอนดันสะโพกไปข้างหน้า', c: 'บีบก้นข้างที่คุกเข่า ลำตัวตั้งตรง ไม่แอ่นหลัง' },
+    'hamstring': { f: 'ตึงหลังต้นขาจนถึงหลังเข่า', b: 'หายใจออกช้าๆ ตอนก้มตัวลง ค้างไว้แล้วหายใจปกติ', c: 'ก้มจากสะโพก หลังยาว ไม่ต้องแตะปลายเท้าถ้ายังไม่ถึง ไม่เด้งตัว' },
+    'shoulder-ankle': { f: 'รอบหัวไหล่ และข้อเท้า/น่อง', b: 'หายใจสบายๆ ตามจังหวะ', c: 'หมุนแขนเป็นวงกว้างช้าๆ ทั้งไปหน้าและหลัง เขย่งปลายเท้าขึ้น-ลง' }
+  };
+  const DEMO_ALIAS = {
+    'วิดพื้น': 'push-up', 'ดึงข้อ': 'pull-up', 'สควอท': 'goblet-squat', 'squat': 'goblet-squat', 'ลันจ์': 'reverse-lunge', 'lunge': 'reverse-lunge',
+    'สะพานสะโพก': 'glute-bridge', 'goblet squat': 'goblet-squat', 'push up': 'push-up', 'pull up': 'pull-up', 'romanian deadlift': 'rdl',
+    'dead bug': 'dead-bug', 'reverse lunge': 'reverse-lunge', 'one-arm row': 'one-arm-row', 'dumbbell row': 'one-arm-row', 'floor press': 'floor-press',
+    'glute bridge': 'glute-bridge', 'side plank': 'side-plank', 'marching': 'marching', 'side step': 'side-step', 'heel dig': 'heel-dig', 'low knee': 'low-knee',
+    'shadow boxing': 'shadow-boxing', 'cat-cow': 'cat-cow', '90/90 hip': 'hip-9090', 'hip flexor': 'hip-flexor', 'hamstring': 'hamstring',
+    'shoulder & ankle mobility': 'shoulder-ankle'
+  };
+  function demoKey(x) {
+    if (!x) return '';
+    const img = splitList(x.images).find(u => /^wk\/[a-z0-9-]+\.jpg$/.test(u));
+    if (img) { const k = img.slice(3, -4); if (COACH[k]) return k; }
+    const n = String(x.name || '').replace(/\(.*?\)/g, '').trim().toLowerCase();
+    return DEMO_ALIAS[n] || (COACH[n] ? n : '');
+  }
+  function coachHtml(k) {
+    const c = COACH[k];
+    if (!c) return '';
+    return '<div class="coach">' +
+      (c.m ? '<div><b>💪 กล้ามเนื้อ</b> ' + esc(c.m) + '</div>' : '') +
+      (c.f ? '<div><b>🎯 รู้สึกตึงที่</b> ' + esc(c.f) + '</div>' : '') +
+      (c.b ? '<div><b>🌬️ หายใจ</b> ' + esc(c.b) + '</div>' : '') +
+      (c.c ? '<div><b>✅ จุดสังเกต</b> ' + esc(c.c) + '</div>' : '') + '</div>';
+  }
+  const demoGif = k => 'wk/anim/' + k + '.gif?v=1';
+
   // ================= ออกกำลังกาย =================
   const WDS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
   const WK_EMOJIS = ['💪', '🧗', '🪑', '🧱', '🦾', '🦵', '🚶', '🍑', '🦶', '🏃', '🚴', '🏊', '🧘', '🤸', '🏋️', '🥊'];
@@ -1246,6 +1296,8 @@
       '<button class="icon-btn" data-a="wkExBack" style="color:var(--acc-text);width:auto;gap:2px;margin-left:-6px">' + ICON.back + (ui.exFrom === 'wksession' ? 'กลับไปออกกำลัง' : 'ออกกำลัง') + '</button>' +
       '<button class="skip" data-a="wkEditEx" data-id="' + x.id + '">แก้ไขท่า</button></div>' +
       '<h1 style="margin:0;font-size:24px">' + esc(x.emoji || '') + ' ' + esc(x.name) + '</h1>' +
+      (demoKey(x) ? '<button class="demo big" data-a="exDemo">' + (ui.exDemo ? '<img src="' + demoGif(demoKey(x)) + '" alt="ท่าแบบขยับ"><span class="small">แตะเพื่อหยุด</span>'
+        : '<img src="wk/anim/' + demoKey(x) + '.gif?v=1" alt="" style="display:none"><span class="demo-play">▶</span><span class="small">แตะเพื่อดูท่าขยับ</span>') + '</button>' + coachHtml(demoKey(x)) : '') +
       (imgs.length ? '<div class="imgs">' + imgs.map(u => '<button data-a="imgView" data-src="' + esc(u.replace(/sz=w\d+/, 'sz=w2000')) + '"><img src="' + esc(u) + '" alt="รูปท่า" loading="lazy"></button>').join('') + '</div>' : '') +
       (x.detail ? '<p style="margin:0;font-size:14px;color:#b4bac3;line-height:1.55;white-space:pre-wrap">' + esc(x.detail) + '</p>' : '') +
       '<div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">' +
@@ -1278,6 +1330,7 @@
     const pct = Math.round(st.done / Math.max(1, st.total) * 100);
     const card = ({ it, idx, logs, x }) => {
       const complete = logs.length >= it.sets;
+      const dk = demoKey(x), demoOpen = dk && ui.wkDemo === idx;
       const lr = lastResult(it.ex, td);
       const unit = KIND_UNIT[x.kind || 'reps'];
       let body = '';
@@ -1311,10 +1364,13 @@
           }).join('') + '</div>';
       }
       return '<div class="wkcard' + (complete ? ' complete' : '') + '"><div style="display:flex;gap:12px;align-items:center">' +
-        '<button data-a="wkEx" data-id="' + it.ex + '" aria-label="ดูรูปและพัฒนาการ">' + exThumb(x, 56) + '</button>' +
-        '<div style="flex:1;min-width:0"><div style="font-size:16px;font-weight:600">' + esc(x.name) + (complete ? ' <span class="small" style="color:#4ade80">✓ ครบ</span>' : '') + '</div>' +
+        (dk ? '<button class="demo-thumb" data-a="wkDemo" data-id="' + idx + '" aria-label="ดูท่าขยับ">' + exThumb(x, 56) + '<i>' + (demoOpen ? '■' : '▶') + '</i></button>'
+          : '<button data-a="wkEx" data-id="' + it.ex + '" aria-label="ดูรูปและพัฒนาการ">' + exThumb(x, 56) + '</button>') +
+        '<div style="flex:1;min-width:0"><button data-a="wkEx" data-id="' + it.ex + '" style="font-size:16px;font-weight:600;text-align:left">' + esc(x.name) + ' <span class="small" style="color:var(--acc-text)">›</span></button>' + (complete ? ' <span class="small" style="color:#4ade80">✓ ครบ</span>' : '') +
         '<div class="small">' + (isTimed(x.kind) ? 'เป้า ' + num(it.target) + ' นาที' : it.sets + ' เซ็ต × ' + num(it.target) + ' ' + unit + (it.rest ? ' · พัก ' + it.rest + ' วิ' : '')) + '</div>' +
-        (lr ? '<div class="small" style="color:#7d8590">ครั้งก่อน: ' + fmtLogs(x, lr.logs) + '</div>' : '') + '</div></div>' + body + '</div>';
+        (lr ? '<div class="small" style="color:#7d8590">ครั้งก่อน: ' + fmtLogs(x, lr.logs) + '</div>' : '') + '</div></div>' +
+        (demoOpen ? '<button class="demo" data-a="wkDemo" data-id="' + idx + '"><img src="' + demoGif(dk) + '" alt="ท่า ' + esc(x.name) + ' แบบขยับ"><span class="small">แตะเพื่อหยุด</span></button>' + coachHtml(dk) : '') +
+        body + '</div>';
     };
     return '<main class="page nofilter">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin:-6px 0 -10px">' +
@@ -1477,8 +1533,10 @@
     },
     wkBackToday: () => { ui.view = 'today'; ui.resetScroll = true; render(); },
     imgView: d => showImage(d.src),
+    wkDemo: d => { const i = Number(d.id); ui.wkDemo = ui.wkDemo === i ? null : i; render(); },
+    exDemo: () => { ui.exDemo = !ui.exDemo; render(); },
     wkOpenRepair: () => { ui.view = 'wkrepair'; ui.resetScroll = true; render(); },
-    wkEx: d => { ui.exFrom = ui.view === 'wksession' ? 'wksession' : 'training'; ui.view = 'wkex'; ui.exId = d.id; ui.resetScroll = true; render(); },
+    wkEx: d => { ui.exDemo = false; ui.exFrom = ui.view === 'wksession' ? 'wksession' : 'training'; ui.view = 'wkex'; ui.exId = d.id; ui.resetScroll = true; render(); },
     wkExBack: () => { ui.view = ui.exFrom === 'wksession' ? 'wksession' : 'training'; if (ui.view === 'training') { ui.trainTab = 'wk'; } ui.resetScroll = true; render(); },
     wkAdj: d => {
       const btn = document.querySelector('[data-a="wkSaveSet"][data-id="' + d.id + '"]');

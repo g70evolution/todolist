@@ -293,3 +293,15 @@ button.wkday { color: inherit; width: 100%; }
 #lightbox[hidden] { display: none; }
 #lightbox img { max-width: 100%; max-height: 80%; object-fit: contain; border-radius: 10px; background: #fff; }
 #lightbox button { height: 44px; padding: 0 22px; border-radius: 12px; background: #2b3140; color: #fff; font-size: 15px; font-weight: 600; }
+
+/* v0.9.6 ภาพเคลื่อนไหวท่า + คำแนะนำ */
+.demo-thumb { position: relative; flex: none; }
+.demo-thumb i { position: absolute; right: -4px; bottom: -4px; width: 22px; height: 22px; border-radius: 50%; background: #f97316; color: #111; font-style: normal; font-size: 10px; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
+.demo { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; padding: 8px 0 2px; border-radius: 12px; background: #1a1d24; }
+.wkcard .demo { background: #15181e; }
+.demo img { width: 200px; height: 200px; border-radius: 12px; display: block; }
+.demo.big img { width: 240px; height: 240px; }
+.demo.big { min-height: 120px; justify-content: center; }
+.demo-play { width: 64px; height: 64px; border-radius: 50%; background: #f97316; color: #111; font-size: 26px; display: flex; align-items: center; justify-content: center; margin-top: 10px; }
+.coach { flex: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.5; color: #c3c8cf; background: #15181e; border-radius: 12px; padding: 10px 12px; }
+.coach b { color: var(--text); font-weight: 600; margin-right: 2px; }
