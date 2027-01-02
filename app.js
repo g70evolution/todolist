@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.9.6';
+  const VERSION = '0.9.7';
   const DAY_START_HOUR = 2; // ข้ามวันตอนตี 2
   const TABLES = ['Users', 'Tags', 'Tasks', 'Recurring', 'Projects', 'Subtasks', 'Reviews', 'Practices', 'PracticeLogs', 'Exercises', 'WkPrograms', 'WkLogs', 'WkSessions'];
   const PC = { 1: '#d1d5db', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
@@ -13,6 +13,7 @@
     '🌸', '🌻', '⭐', '🍀', '🚀', '⚽', '🎮', '🎧'];
   const ICON = {
     gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>',
+    reset: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>',
     back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
     today: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
     tasks: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>',
@@ -1064,6 +1065,13 @@
   }
   const demoGif = k => 'wk/anim/' + k + '.gif?v=1';
 
+  // จับเวลา: ใช้ได้เฉพาะวันเดียวกับที่เริ่ม (ค้างจากวันก่อนจะไม่โผล่)
+  function timerFor(idx) {
+    const t = ui.wkTimer;
+    if (!t || t.idx !== idx) return null;
+    if (t.date && t.date !== sessDate()) return null;
+    return t;
+  }
   // ================= ออกกำลังกาย =================
   const WDS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
   const WK_EMOJIS = ['💪', '🧗', '🪑', '🧱', '🦾', '🦵', '🚶', '🍑', '🦶', '🏃', '🚴', '🏊', '🧘', '🤸', '🏋️', '🥊'];
@@ -1338,10 +1346,10 @@
         const l = logs[0];
         if (l) body = '<button class="wkset done" style="width:100%" data-a="wkEditSet" data-id="' + l.id + '">✓ ' + num(l.value) + ' นาที' + (l.distance ? ' · ' + num(l.distance) + ' กม.' : '') + ' · แตะเพื่อแก้</button>';
         else {
-          const t = ui.wkTimer && ui.wkTimer.idx === idx ? ui.wkTimer : null;
+          const t = timerFor(idx);
           const sec = t ? Math.floor((t.acc + (t.start ? Date.now() - t.start : 0)) / 1000) : 0;
           body = '<div style="display:flex;align-items:center;gap:10px"><span class="wktimer" id="wk-timer-' + idx + '">' + pad(Math.floor(sec / 60)) + ':' + pad(sec % 60) + '</span>' +
-            '<button class="btn" style="background:' + (t && t.start ? '#fca5a5' : '#86efac') + ';color:#111" data-a="wkTimer" data-id="' + idx + '">' + (t && t.start ? 'หยุด' : t ? 'ต่อ' : 'เริ่มจับเวลา') + '</button></div>' +
+            '<button class="btn" style="background:' + (t && t.start ? '#fca5a5' : '#86efac') + ';color:#111" data-a="wkTimer" data-id="' + idx + '">' + (t && t.start ? 'หยุด' : t ? 'ต่อ' : 'เริ่มจับเวลา') + '</button>' + (t ? '<button class="icon-btn wkreset" data-a="wkTimerReset" data-id="' + idx + '" aria-label="รีเซ็ตเวลา">' + ICON.reset + '</button>' : '') + '</div>' +
             '<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><label class="small" style="display:flex;flex-direction:column;gap:4px">เวลา (นาที)<input id="cm-' + idx + '" class="inp" style="height:40px;font-size:16px" type="number" inputmode="decimal" value="' + (t ? Math.max(1, Math.round(sec / 60)) : it.target) + '"></label>' +
             '<label class="small" style="display:flex;flex-direction:column;gap:4px">ระยะทาง (กม.) ไม่ใส่ก็ได้<input id="cd-' + idx + '" class="inp" style="height:40px;font-size:16px" type="number" inputmode="decimal" step="any" placeholder="เช่น 3.5"></label></div>' +
             '<button class="btn" style="background:#166534;color:#dcfce7" data-a="wkSaveCardio" data-id="' + idx + '">บันทึกคาร์ดิโอ</button>';
@@ -1349,10 +1357,10 @@
       } else {
         const lastW = (logs.length ? logs[logs.length - 1].weight : '') || (lr ? (lr.logs.map(l => l.weight).filter(Boolean).pop() || '') : '');
         const adj = ui.wkAdj[idx] !== undefined ? ui.wkAdj[idx] : (logs.length ? Number(logs[logs.length - 1].value) || it.target : it.target);
-        const tm = ui.wkTimer && ui.wkTimer.idx === idx ? ui.wkTimer : null;
+        const tm = timerFor(idx);
         const tsec = tm ? Math.floor((tm.acc + (tm.start ? Date.now() - tm.start : 0)) / 1000) : 0;
         body = (x.kind === 'mins' && logs.length < it.sets ? '<div style="display:flex;align-items:center;gap:10px"><span class="wktimer" style="font-size:26px" id="wk-timer-' + idx + '">' + pad(Math.floor(tsec / 60)) + ':' + pad(tsec % 60) + '</span>' +
-          '<button class="btn" style="height:40px;background:' + (tm && tm.start ? '#fca5a5' : '#86efac') + ';color:#111" data-a="wkTimer" data-id="' + idx + '">' + (tm && tm.start ? 'หยุด' : tm ? 'ต่อ' : 'จับเวลา') + '</button></div>' : '') +
+          '<button class="btn" style="height:40px;background:' + (tm && tm.start ? '#fca5a5' : '#86efac') + ';color:#111" data-a="wkTimer" data-id="' + idx + '">' + (tm && tm.start ? 'หยุด' : tm ? 'ต่อ' : 'จับเวลา') + '</button>' + (tm ? '<button class="icon-btn wkreset" data-a="wkTimerReset" data-id="' + idx + '" aria-label="รีเซ็ตเวลา">' + ICON.reset + '</button>' : '') + '</div>' : '') +
           (x.weight === '1' ? '<label class="small" style="display:flex;align-items:center;gap:8px">น้ำหนัก (กก.)<input id="wt-' + idx + '" class="inp" style="height:38px;width:90px;font-size:16px" type="number" inputmode="decimal" step="any" value="' + esc(ui.wkWeight[idx] !== undefined ? ui.wkWeight[idx] : lastW) + '"></label>' : '') +
           '<div class="wksets">' + Array.from({ length: it.sets }, (_, i) => {
             const l = logs[i];
@@ -1554,10 +1562,16 @@
       ui.rest = it.rest && logs.length + 1 < it.sets ? Date.now() + it.rest * 1000 : 0;
       wkSaveLog({ ex_id: it.ex, program_id: it.pid, date: td, set_no: logs.length + 1, value: num(Number(d.v)), weight: wEl && wEl.value ? num(wEl.value) : '' });
     },
+    wkTimerReset: () => {
+      if (!ui.wkTimer) return;
+      const t = ui.wkTimer, sec = Math.floor((t.acc + (t.start ? Date.now() - t.start : 0)) / 1000);
+      if (sec >= 5 && !confirm('รีเซ็ตเวลาเป็น 00:00 ?')) return;
+      delete ui.wkAdj[t.idx]; ui.wkTimer = null; LS.set('wkTimer', null); render();
+    },
     wkSkipRest: () => { ui.rest = 0; render(); },
     wkTimer: d => {
       const idx = Number(d.id), t = ui.wkTimer;
-      if (!t || t.idx !== idx) ui.wkTimer = { idx, start: Date.now(), acc: 0 };
+      if (!timerFor(idx)) ui.wkTimer = { idx, date: sessDate(), start: Date.now(), acc: 0 };
       else if (t.start) {
         t.acc += Date.now() - t.start; t.start = 0;
         const it = planFor(sessDate())[idx], x = it && byId('Exercises', it.ex);
@@ -1684,7 +1698,7 @@
       if (left <= 0) { ui.rest = 0; if (navigator.vibrate) navigator.vibrate(200); render(); }
       else if (el) el.textContent = Math.floor(left / 60) + ':' + pad(left % 60);
     }
-    const t = ui.wkTimer, te = t ? document.getElementById('wk-timer-' + t.idx) : null;
+    const t = ui.wkTimer, te = t && timerFor(t.idx) ? document.getElementById('wk-timer-' + t.idx) : null;
     if (t && t.start && te) { const s = Math.floor((t.acc + Date.now() - t.start) / 1000); te.textContent = pad(Math.floor(s / 60)) + ':' + pad(s % 60); }
   }, 500);
 
