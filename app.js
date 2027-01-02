@@ -2,10 +2,10 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.9.10';
+  const VERSION = '1.0.0';
   const DAY_START_HOUR = 2; // ข้ามวันตอนตี 2
   const TABLES = ['Users', 'Tags', 'Tasks', 'Recurring', 'Projects', 'Subtasks', 'Reviews', 'Practices', 'PracticeLogs', 'Exercises', 'WkPrograms', 'WkLogs', 'WkSessions'];
-  const PC = { 1: '#ddd3e3', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
+  const PC = { 1: '#e5d8d1', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
   const PL = { 1: 'ทั่วไป', 2: 'ปานกลาง', 3: 'สำคัญ', 4: 'สำคัญมาก' };
   const TH_DAYS = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
   const TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
@@ -266,9 +266,9 @@
   function syncPill() {
     const n = queue.length;
     const m = {
-      idle: ['#a89fb0', 'กำลังเชื่อมต่อ…'], saving: ['#facc15', 'กำลังบันทึก…'], ok: ['#4ade80', '✓ บันทึกแล้ว'],
+      idle: ['#b2a59d', 'กำลังเชื่อมต่อ…'], saving: ['#facc15', 'กำลังบันทึก…'], ok: ['#4ade80', '✓ บันทึกแล้ว'],
       offline: ['#fb923c', 'ออฟไลน์'], error: ['#f87171', 'ส่งไม่สำเร็จ']
-    }[ui.sync] || ['#a89fb0', ''];
+    }[ui.sync] || ['#b2a59d', ''];
     const txt = (ui.sync === 'offline' || ui.sync === 'error') && n ? m[1] + ' · รอส่ง ' + n : m[1];
     return '<button class="pill" style="color:' + m[0] + '" data-a="syncNow" title="' + esc(ui.syncErr) + '">' + txt + '</button>';
   }
@@ -323,7 +323,7 @@
   }
 
   function closedMark(t) {
-    return '<span class="mark" style="background:' + (t.status === 'done' ? '#22c55e' : '#776d82') + '">' + (t.status === 'done' ? '✓' : '–') + '</span>';
+    return t.status === 'done' ? '<span class="ring sm fill" style="--c:' + PC[prio(t)] + '"></span>' : '<span class="ring sm skipmark" style="--c:#7a6b60"></span>';
   }
 
   function doneRow(t) {
@@ -339,7 +339,7 @@
 
   function histItem(t) {
     return '<div class="row" style="padding:6px 8px 6px 14px">' + closedMark(t) +
-      '<button class="main" data-a="edit" data-id="' + t.id + '" style="padding:4px 0"><div class="title strike" style="font-size:15px;color:#bfb5c7">' + esc(t.title) + '</div>' +
+      '<button class="main" data-a="edit" data-id="' + t.id + '" style="padding:4px 0"><div class="title strike" style="font-size:15px;color:#c9bbb3">' + esc(t.title) + '</div>' +
       '<div class="meta"><span>' + (t.status === 'done' ? 'สำเร็จ' : 'ข้าม') + ' โดย ' + userEmoji(t.done_by) + ' · ' + timeText(t.done_at) + '</span>' +
       tagNames(t).map(n => '<span>#' + esc(n) + '</span>').join('') + '</div></button>' +
       '<button class="skip" data-a="reopenHist" data-id="' + t.id + '">คืนสถานะ</button></div>';
@@ -349,6 +349,36 @@
   const emptyBox = txt => '<div class="empty">' + txt + '</div>';
 
   // ---------- หน้า: วันนี้ ----------
+  // ---------- หัวหน้าวันนี้ + น้องแมว ----------
+  const CAT_W = [124, 122, 104, 92];
+  function todayWorkUnits() {
+    // การ์ดออกกำลังแต่ละโปรแกรมนับเป็น 1 งาน (ครบทุกเซ็ต = เสร็จ)
+    const w = ui.who || me;
+    if (!(w === me || w === 'A') || !wkPrograms().length) return { total: 0, done: 0 };
+    const td = today(), st = dayStats(td);
+    const pids = [...new Set(st.plan.map(it => it.pid))];
+    let done = 0;
+    pids.forEach(pid => { const ps = progStats(st.plan, pid, td); if (st.ended || ps.done >= ps.total) done++; });
+    return { total: pids.length, done };
+  }
+  function catHeader(td, openN, doneN) {
+    const wk = todayWorkUnits();
+    const total = openN + doneN + wk.total, done = doneN + wk.done;
+    const pct = total ? Math.round(done / total * 100) : 0;
+    const stage = !total ? 0 : done >= total ? 3 : pct >= 50 ? 2 : done > 0 ? 1 : 0;
+    const changed = ui.catStage !== undefined && ui.catStage !== stage;
+    const up = changed && stage > ui.catStage;
+    ui.catStage = stage;
+    const sync = ui.sync === 'ok' ? '<button class="syncok" data-a="syncNow" aria-label="บันทึกแล้ว">✓</button>' : syncPill();
+    return '<header class="cathead">' +
+      '<div class="ttl"><div class="logo">ToDoToday</div><div class="date">' + thDate(td) + '</div></div>' +
+      '<button class="catbtn s' + stage + (changed ? (up && stage === 3 ? ' yay' : ' pop') : '') + '" data-a="catTap" style="width:' + CAT_W[stage] + 'px" aria-label="น้องแมว">' +
+      '<img src="cat/' + stage + '.png" alt="" draggable="false"></button>' +
+      '<div class="tools">' + sync + '<button class="icon-btn" data-a="nav" data-v="settings" aria-label="ตั้งค่า">' + ICON.gear + '</button></div></header>' +
+      '<div class="prog">' + (total
+        ? '<span class="pnum"><b>' + done + '</b>/' + total + '</span><div class="pbar"><i style="width:' + pct + '%"></i></div><span class="ppaw' + (stage === 3 ? ' full' : '') + '"></span>'
+        : '<span class="pfree">วันนี้ว่าง พักผ่อนได้เลย</span><span class="ppaw"></span>') + '</div>';
+  }
   function viewToday() {
     const td = today();
     const all = rows('Tasks');
@@ -361,8 +391,7 @@
     const palerts = projAlerts().sort((a, b) => (a.deadline < b.deadline ? -1 : 1));
 
     return '<main class="page">' +
-      '<header class="hdr"><div><h1>' + thDate(td) + '</h1><div class="sub">ค้าง ' + vis.length + ' · สำเร็จ ' + doneToday.filter(t => t.status === 'done').length + '</div><div class="small">แสดง: ' + filterName() + '</div></div>' +
-      '<div style="display:flex;align-items:center;gap:2px">' + syncPill() + '<button class="icon-btn" data-a="nav" data-v="settings" aria-label="ตั้งค่า">' + ICON.gear + '</button></div></header>' +
+      catHeader(td, vis.length, doneToday.filter(t => t.status === 'done').length) +
       (alerts.length || palerts.length ? '<section class="alert"><h3>⚠ งานสำคัญ (ระดับ 4) ภายใน 7 วัน</h3>' +
         alerts.map(t => '<button class="alert-row" data-a="edit" data-id="' + t.id + '"><span>' + esc(t.title) + '</span><span>' + dueText(t.due_date) + '</span></button>').join('') +
         palerts.map(p => '<button class="alert-row" data-a="openProject" data-id="' + p.id + '"><span>โปรเจค · ' + esc(p.name) + '</span><span>' + cdText(diffDays(p.deadline, td)) + '</span></button>').join('') + '</section>' : '') +
@@ -493,8 +522,8 @@
       (closed.length ? group('จบแล้ว · แตะเพื่อดูหรือเปลี่ยนสถานะกลับ', closed.map(p => {
         const st = projStats(p.id);
         const done = p.status === 'done';
-        return '<button class="row" data-a="openProject" data-id="' + p.id + '" style="background:#18141c;color:var(--mute)">' +
-          '<span class="pbadge" style="background:' + (done ? '#14532d' : '#372f40') + ';color:' + (done ? '#86efac' : '#ddd2e6') + '">' + (done ? 'สำเร็จ' : 'ยกเลิก') + '</span>' +
+        return '<button class="row" data-a="openProject" data-id="' + p.id + '" style="background:#1d1713;color:var(--mute)">' +
+          '<span class="pbadge" style="background:' + (done ? '#14532d' : '#42352d') + ';color:' + (done ? '#86efac' : '#e9d9d0') + '">' + (done ? 'สำเร็จ' : 'ยกเลิก') + '</span>' +
           '<span class="main' + (done ? '' : ' strike') + '" style="font-size:15px">' + esc(p.name) + '</span><span class="r">' + st.pct + '%</span></button>';
       }).join('')) : '') +
       '</main>';
@@ -509,8 +538,7 @@
     if (s.detail) meta.push('<span class="detail">' + esc(String(s.detail).replace(/\s+/g, ' ')) + '</span>');
     return '<div class="subrow" data-sid="' + s.id + '">' +
       '<span class="grip" data-grip="' + s.id + '" aria-label="ลากเพื่อย้ายลำดับ">' + GRIP + '</span>' +
-      '<button class="ring-btn" data-a="subDone" data-id="' + s.id + '" aria-label="ทำเสร็จ"><span class="ring" style="--c:' + c + ';' +
-      (done ? 'background:' + c + ';display:flex;align-items:center;justify-content:center;color:#131017;font-size:13px;font-weight:700' : '') + '">' + (done ? '✓' : '') + '</span></button>' +
+      '<button class="ring-btn" data-a="subDone" data-id="' + s.id + '" aria-label="ทำเสร็จ"><span class="ring' + (done ? ' fill' : '') + '" style="--c:' + c + '"></span></button>' +
       '<button class="body" data-a="editSub" data-id="' + s.id + '" style="opacity:' + (done || skip ? '.55' : '1') + '">' +
       '<div class="title' + (skip ? ' strike' : '') + '" style="font-size:15px">' + esc(s.title) + '</div>' +
       (meta.length ? '<div class="meta clamp">' + meta.join('') + '</div>' : '') + '</button>' +
@@ -531,10 +559,10 @@
       '<button class="icon-btn" data-a="nav" data-v="projects" style="color:var(--acc-text);width:auto;gap:2px;margin-left:-6px">' + ICON.back + 'โปรเจค</button>' +
       '<div style="display:flex;align-items:center;gap:6px">' + syncPill() + '<button class="skip" data-a="editProject" data-id="' + p.id + '">แก้ไข</button></div></div>' +
       '<header style="display:flex;flex-direction:column;gap:8px">' +
-      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pbadge" style="background:#27212d;color:' + PC[prio(p)] + '">' + PL[prio(p)] + ' · ' + prio(p) + '</span>' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pbadge" style="background:#2f2520;color:' + PC[prio(p)] + '">' + PL[prio(p)] + ' · ' + prio(p) + '</span>' +
       '<span class="small">' + statusText + ' · ' + whoIcon(p.assignee) + '</span></div>' +
       '<h1 style="margin:0;font-size:24px;line-height:1.3' + (status === 'cancel' ? ';text-decoration:line-through;color:var(--mute)' : '') + '">' + esc(p.name) + '</h1>' +
-      (p.detail ? '<p style="margin:0;font-size:14px;color:#bfb5c7;line-height:1.55;white-space:pre-wrap">' + esc(p.detail) + '</p>' : '') + '</header>' +
+      (p.detail ? '<p style="margin:0;font-size:14px;color:#c9bbb3;line-height:1.55;white-space:pre-wrap">' + esc(p.detail) + '</p>' : '') + '</header>' +
       '<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">' +
       '<div class="stat"><div class="small">ความคืบหน้า</div><div class="big">' + st.pct + '%</div><div class="small">เสร็จ ' + st.done + '/' + st.total + ' (ไม่นับที่ข้าม)</div></div>' +
       '<div class="stat"><div class="small">' + (p.deadline ? 'ต้องเสร็จ ' + thDate(p.deadline) : 'ไม่กำหนดวันเสร็จ') + '</div>' +
@@ -546,7 +574,7 @@
       '<input id="sub-add" class="inp" style="border-style:dashed;background:transparent;font-size:16px" placeholder="+ เพิ่มงานย่อย แล้วกด Enter" enterkeyhint="done" autocomplete="off"></section>' +
       '<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">' +
       (status === 'active'
-        ? '<button class="btn" style="background:#166534;color:#dcfce7" data-a="projStatus" data-id="done">สำเร็จ</button><button class="btn" style="background:none;border:1px solid var(--line);color:#ddd2e6" data-a="projStatus" data-id="cancel">ยกเลิกโปรเจค</button>'
+        ? '<button class="btn" style="background:#166534;color:#dcfce7" data-a="projStatus" data-id="done">สำเร็จ</button><button class="btn" style="background:none;border:1px solid var(--line);color:#e9d9d0" data-a="projStatus" data-id="cancel">ยกเลิกโปรเจค</button>'
         : '<button class="btn soft" style="grid-column:1 / -1;height:46px" data-a="projStatus" data-id="active">' + (status === 'done' ? 'เปิดกลับมาทำต่อ' : 'กลับมาทำโปรเจคนี้ต่อ') + '</button>') + '</div>' +
       '<section class="list" style="gap:10px"><div style="display:flex;justify-content:space-between;align-items:center"><h2 class="sec" style="font-size:15px;color:var(--text)">รีวิวโปรเจค</h2>' +
       '<button class="btn soft" data-a="addReview">+ เขียนรีวิว</button></div>' +
@@ -564,7 +592,7 @@
   // ----- ฟอร์มโปรเจค / งานย่อย / รีวิว -----
   function prioRow(f) {
     return '<div class="frow"><span class="flabel">ความสำคัญ</span><div class="pbar" role="radiogroup" aria-label="ความสำคัญ">' +
-      [1, 2, 3, 4].map(p => '<button role="radio" aria-checked="' + (f.priority === p) + '" aria-label="ระดับ ' + p + ' ' + PL[p] + '" data-a="fPrio" data-id="' + p + '" style="background:' + (p <= f.priority ? PC[p] : '#2e2834') + '"></button>').join('') +
+      [1, 2, 3, 4].map(p => '<button role="radio" aria-checked="' + (f.priority === p) + '" aria-label="ระดับ ' + p + ' ' + PL[p] + '" data-a="fPrio" data-id="' + p + '" style="background:' + (p <= f.priority ? PC[p] : '#362c26') + '"></button>').join('') +
       '</div><span class="plevel" style="color:' + PC[f.priority] + '">' + PL[f.priority] + '</span></div>';
   }
   function dueRow(f, label) {
@@ -883,13 +911,13 @@
   function pracCard(p) {
     const s = pracStats(p);
     const mine = p.owner === me;
-    const c = s.done ? 'rgba(34,197,94,.26)' : 'rgba(169,139,255,.30)';
+    const c = s.done ? 'rgba(34,197,94,.26)' : 'rgba(255,154,60,.30)';
     const per = p.period === 'week' ? ' · สัปดาห์นี้' : p.period === 'month' ? ' · เดือนนี้' : '';
     return '<div class="pracA' + (s.done ? ' ok' : '') + '" style="background:linear-gradient(to right,' + c + ' ' + s.pct + '%,var(--card) ' + s.pct + '%)">' +
       '<span class="pe" aria-hidden="true">' + esc(p.emoji || '⭐') + '</span>' +
       '<div class="pt"><div class="pn">' + esc(p.name) + (p.owner !== me ? ' ' + userEmoji(p.owner) : '') +
       (s.streak ? ' <span class="fire">🔥' + s.streak + '</span>' : '') + '</div>' +
-      '<div class="pv" style="color:' + (s.done ? '#4ade80' : '#cdc4d4') + '">' + num(s.curVal) + '/' + num(s.goal) + ' ' + esc(p.unit || '') + per + '</div></div>' +
+      '<div class="pv" style="color:' + (s.done ? '#4ade80' : '#d6c9c2') + '">' + num(s.curVal) + '/' + num(s.goal) + ' ' + esc(p.unit || '') + per + '</div></div>' +
       (mine ? quickValues(p).map(v => '<button class="qa" data-a="pracAdd" data-id="' + p.id + '" data-v="' + v + '">+' + v + '</button>').join('') +
         '<button class="qa more" data-a="pracCustom" data-id="' + p.id + '" aria-label="ใส่จำนวนเอง">⋯</button>' : '') +
       '</div>';
@@ -925,7 +953,7 @@
         '<div class="small">เป้า ' + num(p.goal) + ' ' + esc(p.unit || '') + ' / ' + PERIOD_LABEL[p.period || 'day'] + '</div></div>' +
         '<div style="text-align:right;flex:none"><div style="font-size:22px;font-weight:700;line-height:1.1;color:#4ade80">' + (s.rate === null ? '–' : s.rate + '%') + '</div>' +
         '<div class="small" style="font-size:11px">' + (s.rate === null ? 'ยังไม่เคยครบเป้า' : 'สำเร็จ ' + s.okCount + ' จาก ' + s.total + ' ' + PERIOD_LABEL[p.period || 'day']) + '</div></div></div>' +
-        '<div class="dots">' + s.dots.map(d => '<span title="' + d.k + ': ' + num(d.v) + '" style="background:' + (d.ok ? '#22c55e' : d.v > 0 ? '#5b4a80' : '#2e2834') + (d.cur ? ';outline:2px solid #a98bff;outline-offset:1px' : '') + '"></span>').join('') + '</div>' +
+        '<div class="dots">' + s.dots.map(d => '<span title="' + d.k + ': ' + num(d.v) + '" style="background:' + (d.ok ? '#22c55e' : d.v > 0 ? '#8a5a3d' : '#362c26') + (d.cur ? ';outline:2px solid #ffa552;outline-offset:1px' : '') + '"></span>').join('') + '</div>' +
         '<div style="display:flex;justify-content:space-between;width:100%" class="small"><span>' + s.dots.length + ' ' + PERIOD_LABEL[p.period || 'day'] + 'ล่าสุด · ' + curLabel(p) + ' ' + num(s.curVal) + '/' + num(s.goal) + '</span>' +
         '<span style="color:#fdba74">ต่อเนื่อง ' + streakText(s.streak, p.period) + '</span></div></button></div>' +
         (open ? '<div class="tcard-b">' + (p.detail ? '<div class="small" style="white-space:pre-wrap">' + esc(p.detail) + '</div>' : '') +
@@ -1241,7 +1269,7 @@
       else if (isToday) state = 'วันนี้';
       else if (d < td && st.total) state = st.done ? st.done + '/' + st.total : 'พลาด';
       days.push('<button class="wkday' + (isToday ? ' today' : '') + '" data-a="wkOpenDay" data-id="' + d + '"><span class="small">' + WDS[parseYmd(d).getDay()] + '</span>' +
-        '<span class="b" style="color:' + (badge.indexOf('🔧') >= 0 ? '#fca5a5' : badge ? '#fdba74' : '#544a5e') + '">' + (esc(badge) || '–') + '</span>' +
+        '<span class="b" style="color:' + (badge.indexOf('🔧') >= 0 ? '#fca5a5' : badge ? '#fdba74' : '#615148') + '">' + (esc(badge) || '–') + '</span>' +
         '<span class="small" style="font-size:11px;color:' + (state === '✓' ? '#4ade80' : state === 'พลาด' ? '#f87171' : 'var(--mute)') + '">' + state + '</span></button>');
     }
     const st = dayStats(td);
@@ -1277,7 +1305,7 @@
         const lr = lastResult(x.id, '9999');
         return '<button class="row" style="padding:8px 12px" data-a="wkEx" data-id="' + x.id + '">' + exThumb(x, 44) +
           '<div class="main"><div style="font-size:15px">' + esc(x.name) + '</div><div class="small">' + (lr ? 'ครั้งก่อน ' + fmtLogs(x, lr.logs) : 'ยังไม่มีบันทึก') + '</div></div>' +
-          '<span class="spark">' + tot.map((t, i) => '<span style="height:' + Math.round(6 + t.v / max * 20) + 'px;background:' + (i === tot.length - 1 ? '#4ade80' : '#5b4a80') + '"></span>').join('') + '</span>' +
+          '<span class="spark">' + tot.map((t, i) => '<span style="height:' + Math.round(6 + t.v / max * 20) + 'px;background:' + (i === tot.length - 1 ? '#4ade80' : '#8a5a3d') + '"></span>').join('') + '</span>' +
           '<span style="font-size:12px;font-weight:600;width:42px;text-align:right;flex:none;color:' + (tr > 0 ? '#4ade80' : tr < 0 ? '#f87171' : 'var(--mute)') + '">' + (tr === null ? '' : (tr > 0 ? '+' : '') + tr + '%') + '</span></button>';
       }).join('') : '');
   }
@@ -1321,13 +1349,13 @@
       (demoKey(x) ? '<button class="demo big" data-a="exDemo">' + (ui.exDemo ? '<img src="' + demoGif(demoKey(x)) + '" alt="ท่าแบบขยับ"><span class="small">แตะเพื่อหยุด</span>'
         : '<img src="wk/anim/' + demoKey(x) + '.gif?v=1" alt="" style="display:none"><span class="demo-play">▶</span><span class="small">แตะเพื่อดูท่าขยับ</span>') + '</button>' + coachHtml(demoKey(x)) : '') +
       (imgs.length ? '<div class="imgs">' + imgs.map(u => '<button data-a="imgView" data-src="' + esc(u.replace(/sz=w\d+/, 'sz=w2000')) + '"><img src="' + esc(u) + '" alt="รูปท่า" loading="lazy"></button>').join('') + '</div>' : '') +
-      (x.detail ? '<p style="margin:0;font-size:14px;color:#bfb5c7;line-height:1.55;white-space:pre-wrap">' + esc(x.detail) + '</p>' : '') +
+      (x.detail ? '<p style="margin:0;font-size:14px;color:#c9bbb3;line-height:1.55;white-space:pre-wrap">' + esc(x.detail) + '</p>' : '') +
       '<div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">' +
       '<div class="stat"><div class="small">ดีที่สุด/เซ็ต</div><div class="big" style="font-size:22px">' + (best ? num(best) : '–') + '</div><div class="small" style="font-size:11px">' + (bestLog ? thDate(bestLog.date, false) : unit) + '</div></div>' +
       '<div class="stat"><div class="small">รวมครั้งล่าสุด</div><div class="big" style="font-size:22px">' + (tot.length ? num(tot[tot.length - 1].v) : '–') + '</div><div class="small" style="font-size:11px;color:' + (tr > 0 ? '#4ade80' : 'var(--mute)') + '">' + (tr === null ? unit : (tr > 0 ? '↑ ' : '') + tr + '%') + '</div></div>' +
       '<div class="stat"><div class="small">ทำมาแล้ว</div><div class="big" style="font-size:22px">' + tot.length + '</div><div class="small" style="font-size:11px">วัน</div></div></div>' +
       (last14.length ? '<section class="wkweek"><div style="display:flex;justify-content:space-between"><span style="font-size:15px;font-weight:600">แนวโน้ม · ' + unit + 'รวมต่อวัน</span><span class="small">' + last14.length + ' ครั้งล่าสุด</span></div>' +
-        '<div class="chart">' + last14.map((t, i) => '<div><span>' + num(t.v) + '</span><i style="height:' + Math.round(t.v / max * 100) + '%;background:' + (i === last14.length - 1 ? '#4ade80' : '#7a62b8') + '"></i></div>').join('') + '</div>' +
+        '<div class="chart">' + last14.map((t, i) => '<div><span>' + num(t.v) + '</span><i style="height:' + Math.round(t.v / max * 100) + '%;background:' + (i === last14.length - 1 ? '#4ade80' : '#b8764f') + '"></i></div>').join('') + '</div>' +
         '<div style="display:flex;justify-content:space-between" class="small"><span>' + thDate(last14[0].d, false) + '</span><span>' + thDate(last14[last14.length - 1].d, false) + '</span></div></section>' : emptyBox('ยังไม่มีบันทึกของท่านี้')) +
       (dates.length ? group('ประวัติ (ไม่รวมการซ่อม)', dates.map(d => {
         const ls = logs.filter(l => l.date === d).sort((a, b) => (Number(a.set_no) || 0) - (Number(b.set_no) || 0));
@@ -1392,7 +1420,7 @@
           : '<button data-a="wkEx" data-id="' + it.ex + '" aria-label="ดูรูปและพัฒนาการ">' + exThumb(x, 56) + '</button>') +
         '<div style="flex:1;min-width:0"><button data-a="wkEx" data-id="' + it.ex + '" style="font-size:16px;font-weight:600;text-align:left">' + esc(x.name) + ' <span class="small" style="color:var(--acc-text)">›</span></button>' + (complete ? ' <span class="small" style="color:#4ade80">✓ ครบ</span>' : '') +
         '<div class="small">' + (isTimed(x.kind) ? 'เป้า ' + num(it.target) + ' นาที' : it.sets + ' เซ็ต × ' + num(it.target) + ' ' + unit + (it.rest ? ' · พัก ' + it.rest + ' วิ' : '')) + '</div>' +
-        (lr ? '<div class="small" style="color:#8a8096">ครั้งก่อน: ' + fmtLogs(x, lr.logs) + '</div>' : '') + '</div></div>' +
+        (lr ? '<div class="small" style="color:#99877d">ครั้งก่อน: ' + fmtLogs(x, lr.logs) + '</div>' : '') + '</div></div>' +
         (demoOpen ? '<button class="demo" data-a="wkDemo" data-id="' + idx + '"><img src="' + demoGif(dk) + '" alt="ท่า ' + esc(x.name) + ' แบบขยับ"><span class="small">แตะเพื่อหยุด</span></button>' + coachHtml(dk) : '') +
         body + '</div>';
     };
@@ -1560,6 +1588,12 @@
     },
     wkBackToday: () => { ui.view = 'today'; ui.resetScroll = true; render(); },
     imgView: d => showImage(d.src),
+    catTap: (d, el) => {
+      const b = el || document.querySelector('.catbtn'); if (!b) return;
+      const h = document.createElement('span'); h.className = 'heart'; h.textContent = ['💕', '💗', '✨', '🧡'][Math.floor(Math.random() * 4)];
+      h.style.left = (30 + Math.random() * 40) + '%'; b.appendChild(h); setTimeout(() => h.remove(), 1100);
+      b.classList.remove('pet'); void b.offsetWidth; b.classList.add('pet');
+    },
     wkDemo: d => { const i = Number(d.id); ui.wkDemo = ui.wkDemo === i ? null : i; render(); },
     exDemo: () => { ui.exDemo = !ui.exDemo; render(); },
     wkOpenRepair: () => { ui.view = 'wkrepair'; ui.resetScroll = true; render(); },
@@ -1843,7 +1877,7 @@
       '<button class="item" data-a="reloadAll" style="color:var(--acc-text)">ล้างข้อมูลในเครื่องแล้วโหลดใหม่</button>' +
       '<button class="item" data-a="resetConn" style="color:var(--bad)">เปลี่ยนการเชื่อมต่อ (ลิงก์ / รหัสลับ)</button>' +
       '</div></section>' +
-      '<div class="small" style="text-align:center">ToDo บ้าน v' + VERSION + '<br><span style="font-size:11px;opacity:.6">จอ ' + innerHeight + ' / ' + screen.height + ' · แอป ' + (document.documentElement.style.getPropertyValue('--app-h') || '100%') + '</span></div></main>';
+      '<div class="small" style="text-align:center">ToDoToday v' + VERSION + '<br><span style="font-size:11px;opacity:.6">จอ ' + innerHeight + ' / ' + screen.height + ' · แอป ' + (document.documentElement.style.getPropertyValue('--app-h') || '100%') + '</span></div></main>';
   }
 
   // ---------- หน้า: เริ่มต้น ----------
@@ -1926,7 +1960,7 @@
       '<div class="field"><label for="f-title">ชื่องาน</label><input id="f-title" class="inp" value="' + esc(f.title) + '" autocomplete="off" enterkeyhint="done"></div>' +
       '<div class="fbox">' +
       '<div class="frow"><span class="flabel">ความสำคัญ</span><div class="pbar" role="radiogroup" aria-label="ความสำคัญ">' +
-      [1, 2, 3, 4].map(p => '<button role="radio" aria-checked="' + (f.priority === p) + '" aria-label="ระดับ ' + p + ' ' + PL[p] + '" data-a="fPrio" data-id="' + p + '" style="background:' + (p <= f.priority ? PC[p] : '#2e2834') + '"></button>').join('') +
+      [1, 2, 3, 4].map(p => '<button role="radio" aria-checked="' + (f.priority === p) + '" aria-label="ระดับ ' + p + ' ' + PL[p] + '" data-a="fPrio" data-id="' + p + '" style="background:' + (p <= f.priority ? PC[p] : '#362c26') + '"></button>').join('') +
       '</div><span class="plevel" style="color:' + PC[f.priority] + '">' + PL[f.priority] + '</span></div>' +
       '<div class="frow"><span class="flabel">' + (rec ? 'ครั้งถัดไป' : 'วันที่กำหนด') + '</span><label class="datebtn' + (f.due ? '' : ' empty') + '">' + (f.due ? thDate(f.due) : (rec ? 'อัตโนมัติ' : 'ไม่ระบุ')) +
       '<input id="f-due" type="date" value="' + esc(f.due || '') + '" aria-label="วันที่กำหนด"></label>' +
