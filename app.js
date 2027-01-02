@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.9.7';
+  const VERSION = '0.9.8';
   const DAY_START_HOUR = 2; // ข้ามวันตอนตี 2
   const TABLES = ['Users', 'Tags', 'Tasks', 'Recurring', 'Projects', 'Subtasks', 'Reviews', 'Practices', 'PracticeLogs', 'Exercises', 'WkPrograms', 'WkLogs', 'WkSessions'];
   const PC = { 1: '#d1d5db', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
@@ -1121,6 +1121,11 @@
     const s = byId('WkSessions', me + '_' + date);
     return { plan, total, done, left, ended: !!(s && s.deleted !== '1' && s.ended_at) };
   }
+  function progStats(plan, pid, date) {
+    let total = 0, done = 0, left = 0;
+    plan.forEach(it => { if (it.pid !== pid) return; const n = Math.min(it.sets, itemLogs(it, date).length); total += it.sets; done += n; if (n < it.sets) left++; });
+    return { total, done, left };
+  }
   function ensureSnapshot(date) {
     const id = me + '_' + date, s = byId('WkSessions', id);
     if (!s || s.deleted === '1' || !s.plan) save('WkSessions', { id, owner: me, date, kind: 'normal', plan: JSON.stringify(planFor(date)), deleted: '' });
@@ -1191,17 +1196,26 @@
     }
     const st = dayStats(td);
     if (st.total) {
-      const pct = Math.round(st.done / st.total * 100);
-      const finished = st.done >= st.total;
-      if (finished || st.ended) {
+      if (st.ended) {
         h += '<button class="wkrow ok" data-a="wkOpen"><span class="pe">🏋️</span><span class="pt"><span class="pn" style="color:#4ade80">' +
-          (finished ? 'ออกกำลังวันนี้ครบแล้ว' : 'จบการออกกำลังวันนี้แล้ว') + '</span><span class="pv">' + st.done + '/' + st.total + ' เซ็ต · ' + esc(planNames(td)) + '</span></span></button>';
+          (st.done >= st.total ? 'ออกกำลังวันนี้ครบแล้ว' : 'จบการออกกำลังวันนี้แล้ว') + '</span><span class="pv">' + st.done + '/' + st.total + ' เซ็ต · ' + esc(planNames(td)) + '</span></span></button>';
       } else {
         const streak = wkStreak();
-        h += '<button class="wkrow" data-a="wkOpen" style="background:linear-gradient(to right,rgba(249,115,22,.30) ' + pct + '%,var(--card) ' + pct + '%)">' +
-          '<span class="pe">🏋️</span><span class="pt"><span class="pn">ออกกำลัง · ' + esc(planBadges(td)) + (streak ? ' <span class="fire">🔥' + streak + '</span>' : '') + '</span>' +
-          '<span class="pv">' + st.done + '/' + st.total + ' เซ็ต · เหลือ ' + st.left + ' ท่า</span></span>' +
-          '<span class="wkgo">' + (st.done ? 'ทำต่อ ›' : 'เริ่ม ›') + '</span></button>';
+        const pids = [...new Set(st.plan.map(it => it.pid))];
+        pids.forEach((pid, n) => {
+          const p = byId('WkPrograms', pid) || {}, ps = progStats(st.plan, pid, td);
+          const pct = Math.round(ps.done / Math.max(1, ps.total) * 100);
+          const fire = n === 0 && streak ? ' <span class="fire">🔥' + streak + '</span>' : '';
+          if (ps.done >= ps.total) {
+            h += '<button class="wkrow ok" data-a="wkOpen" data-id="' + esc(pid) + '"><span class="pe">' + esc(progBadge(p) || '🏋️') + '</span><span class="pt"><span class="pn" style="color:#4ade80">' +
+              esc(p.name || 'ออกกำลัง') + ' ✓' + fire + '</span><span class="pv">ครบแล้ว · ' + ps.total + ' เซ็ต</span></span></button>';
+          } else {
+            h += '<button class="wkrow" data-a="wkOpen" data-id="' + esc(pid) + '" style="background:linear-gradient(to right,rgba(249,115,22,.30) ' + pct + '%,var(--card) ' + pct + '%)">' +
+              '<span class="pe">' + esc(progBadge(p) || '🏋️') + '</span><span class="pt"><span class="pn">' + esc(p.name || 'ออกกำลัง') + fire + '</span>' +
+              '<span class="pv">' + ps.done + '/' + ps.total + ' เซ็ต · เหลือ ' + ps.left + ' ท่า</span></span>' +
+              '<span class="wkgo">' + (ps.done ? 'ทำต่อ ›' : 'เริ่ม ›') + '</span></button>';
+          }
+        });
       }
     } else if (!rep) {
       let next = '';
@@ -1332,10 +1346,12 @@
       return '<main class="page nofilter"><div class="hdr" style="align-items:center;justify-content:flex-start"><button class="icon-btn" data-a="' + back + '" style="color:var(--acc-text);margin-left:-12px">' + ICON.back + '</button><h1>ออกกำลัง</h1></div>' +
         emptyBox((td === today() ? 'วันนี้' : thDate(td)) + ' ไม่มีโปรแกรม เป็นวันพัก 😴') + '</main>';
     }
-    const items = st.plan.map((it, idx) => ({ it, idx, logs: itemLogs(it, td), x: byId('Exercises', it.ex) || { name: '(ท่าที่ถูกลบ)', kind: 'reps' } }));
+    const fp = ui.wkPid && st.plan.some(it => it.pid === ui.wkPid) ? ui.wkPid : null, fprog = fp ? byId('WkPrograms', fp) : null;
+    const items = st.plan.map((it, idx) => ({ it, idx, logs: itemLogs(it, td), x: byId('Exercises', it.ex) || { name: '(ท่าที่ถูกลบ)', kind: 'reps' } })).filter(o => !fp || o.it.pid === fp);
+    const shown = fp ? progStats(st.plan, fp, td) : st;
     items.sort((a, b) => (a.logs.length >= a.it.sets) - (b.logs.length >= b.it.sets) || a.idx - b.idx);
     const first = wkLogsOf().filter(l => l.date === td && l.repair !== '1').reduce((m, l) => (!m || l.logged_at < m ? l.logged_at : m), '');
-    const pct = Math.round(st.done / Math.max(1, st.total) * 100);
+    const pct = Math.round(shown.done / Math.max(1, shown.total) * 100);
     const card = ({ it, idx, logs, x }) => {
       const complete = logs.length >= it.sets;
       const dk = demoKey(x), demoOpen = dk && ui.wkDemo === idx;
@@ -1384,15 +1400,18 @@
       '<div style="display:flex;justify-content:space-between;align-items:center;margin:-6px 0 -10px">' +
       '<button class="icon-btn" data-a="' + back + '" style="color:var(--acc-text);width:auto;gap:2px;margin-left:-6px">' + ICON.back + 'กลับ</button>' +
       '<span class="small">' + (first ? '⏱ เริ่ม ' + timeText(first) : '') + '</span></div>' +
-      '<header><h1 style="margin:0;font-size:22px">' + esc(planNames(td)) + '</h1>' +
+      '<header><h1 style="margin:0;font-size:22px">' + esc(fprog ? fprog.name : planNames(td)) + '</h1>' +
+      (fp ? '<button class="small" data-a="wkOpen" style="color:var(--acc-text);text-align:left">ดูทั้งวัน (' + esc(planNames(td)) + ') › ' + st.done + '/' + st.total + ' เซ็ต</button>' : '') +
       (td !== today() ? '<div class="wkdone" style="background:#2a1f12;color:#fdba74">ทำย้อนหลังของ ' + thDate(td) + ' · บันทึกจะนับเป็นของวันนั้น</div>' : '') +
       '<div class="small">' + thDate(td) + ' · ปรับ − / + ให้ตรงกับที่ทำได้ แล้วแตะตัวเลขสีส้มเพื่อบันทึก · แตะเลขที่บันทึกแล้วเพื่อแก้</div></header>' +
       '<div style="display:flex;align-items:center;gap:10px"><div class="pbar-bg" style="height:10px"><div style="width:' + pct + '%;background:#f97316"></div></div>' +
-      '<span style="font-size:14px;font-weight:700;flex:none">' + st.done + '/' + st.total + ' เซ็ต</span></div>' +
+      '<span style="font-size:14px;font-weight:700;flex:none">' + shown.done + '/' + shown.total + ' เซ็ต</span></div>' +
+      (fp && shown.done >= shown.total ? '<div class="wkdone">✓ ' + esc(fprog.name) + ' ครบแล้ว</div>' : '') +
       (st.ended ? '<div class="wkdone">✓ จบการออกกำลังวันนี้แล้ว · ยังบันทึกเพิ่มได้</div>' : '') +
       items.map(card).join('') +
-      '<div style="display:flex;gap:8px"><button class="btn" style="flex:1;height:50px;background:#166534;color:#dcfce7" data-a="wkEnd">จบการออกกำลังวันนี้</button>' +
-      '<button class="btn" style="width:96px;height:50px;background:none;border:1px solid var(--line)" data-a="' + back + '">กลับ</button></div>' +
+      (fp ? '<button class="btn" style="height:50px;background:#166534;color:#dcfce7" data-a="' + back + '">' + (shown.done >= shown.total ? 'เสร็จ · กลับ' : 'พักไว้ก่อน · กลับ') + '</button>'
+        : '<div style="display:flex;gap:8px"><button class="btn" style="flex:1;height:50px;background:#166534;color:#dcfce7" data-a="wkEnd">จบการออกกำลังวันนี้</button>' +
+      '<button class="btn" style="width:96px;height:50px;background:none;border:1px solid var(--line)" data-a="' + back + '">กลับ</button></div>') +
       '</main>' + restBar();
   }
   function restBar() {
@@ -1532,12 +1551,12 @@
     plusSub: () => { const el = document.getElementById('sub-add'); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } },
     wkTab: d => { ui.trainTab = d.id; LS.set('trainTab', ui.trainTab); ui.resetScroll = true; render(); },
     wkHome: () => { ui.view = 'training'; ui.trainTab = 'wk'; LS.set('trainTab', 'wk'); ui.resetScroll = true; render(); },
-    wkOpen: () => { ui.wkDate = null; ui.wkAdj = {}; ui.view = 'wksession'; ui.resetScroll = true; render(); },
+    wkOpen: d => { ui.wkPid = d.id || null; ui.wkDate = null; ui.wkAdj = {}; ui.view = 'wksession'; ui.resetScroll = true; render(); },
     wkOpenDay: d => {
       if (d.id > today()) { toast('ยังไม่ถึงวัน ' + thDate(d.id, false)); return; }
       if (!planFor(d.id).length) { toast(thDate(d.id, false) + ' เป็นวันพัก'); return; }
       ui.wkDate = d.id === today() ? null : d.id; ui.wkAdj = {}; ui.wkWeight = {}; ui.rest = 0;
-      ui.view = 'wksession'; ui.resetScroll = true; render();
+      ui.wkPid = null; ui.view = 'wksession'; ui.resetScroll = true; render();
     },
     wkBackToday: () => { ui.view = 'today'; ui.resetScroll = true; render(); },
     imgView: d => showImage(d.src),

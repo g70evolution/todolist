@@ -306,3 +306,4 @@ button.wkday { color: inherit; width: 100%; }
 .coach { flex: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.5; color: #c3c8cf; background: #15181e; border-radius: 12px; padding: 10px 12px; }
 .coach b { color: var(--text); font-weight: 600; margin-right: 2px; }
 .wkreset { flex: none; width: 40px; height: 40px; border-radius: 12px; background: #262a33; color: #c3c8cf; margin-left: auto; }
+.wkrow .pe { flex: none; width: 30px; text-align: center; font-weight: 700; }
