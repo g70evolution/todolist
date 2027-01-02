@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.9.9';
+  const VERSION = '0.9.10';
   const DAY_START_HOUR = 2; // ข้ามวันตอนตี 2
   const TABLES = ['Users', 'Tags', 'Tasks', 'Recurring', 'Projects', 'Subtasks', 'Reviews', 'Practices', 'PracticeLogs', 'Exercises', 'WkPrograms', 'WkLogs', 'WkSessions'];
   const PC = { 1: '#ddd3e3', 2: '#facc15', 3: '#fb923c', 4: '#ef4444' };
@@ -1835,6 +1835,7 @@
       '<div class="item"><span style="flex:1">เวลาเริ่มวันใหม่</span><span class="sub">02:00 น.</span></div>' +
       '<div class="item"><span style="flex:1">สถานะ</span>' + syncPill() + '</div>' +
       (ui.syncErr ? '<div class="item"><span class="small" style="color:var(--bad)">' + esc(ui.syncErr) + '</span></div>' : '') +
+      '<div class="item"><span style="flex:1">ขนาดจอ (ไว้ตรวจเมนูล่าง)</span><span class="sub" style="font-size:12px">' + screenInfo() + '</span></div>' +
       '<div class="item"><span style="flex:1">เวอร์ชัน Apps Script</span><span class="sub" style="color:' + (ui.serverVersion && /^0\.9\.[3-9]|^[1-9]/.test(ui.serverVersion) ? 'var(--ok)' : '#fb923c') + '">' + esc(ui.serverVersion || '-') + '</span></div>' +
       (queue.length ? '<div class="item"><span style="flex:1">รอส่งเข้าชีต</span><span class="sub" style="color:#fb923c">' + queue.length + ' รายการ</span></div>' : '') +
       '<div class="item"><span style="flex:1">ซิงก์ล่าสุด</span><span class="sub">' + (lastSync ? timeText(lastSync) : '-') + '</span></div>' +
@@ -2274,13 +2275,20 @@
     window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
   }
   // แก้บั๊กไอโฟน iOS 26: เว็บแอปที่เปิดจากหน้าโฮมได้ความสูงจอสั้นกว่าจริง ทำให้แถบเมนูล่างลอย
+  function screenInfo() {
+    const pr = document.createElement('div'); pr.style.cssText = 'position:fixed;bottom:0;height:env(safe-area-inset-bottom,0px);visibility:hidden';
+    document.body.appendChild(pr); const sb = pr.offsetHeight; pr.remove();
+    const vv = window.visualViewport ? Math.round(visualViewport.height) : '-';
+    return 'จอ ' + screen.height + ' · ใน ' + innerHeight + ' · vv ' + vv + ' · แอป ' + document.documentElement.clientHeight + ' · ล่าง ' + sb + (navigator.standalone ? ' · S' : '');
+  }
   function fixAppHeight() {
     const standalone = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
     let h = '';
     if (standalone && screen && screen.height) {
       const portrait = innerHeight >= innerWidth;
       const full = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
-      if (full > innerHeight + 8 && full - innerHeight < 140) h = full + 'px';
+      // โหมดแอปบนหน้าจอโฮม: ใช้ความสูงเต็มจอเสมอ (iOS 26 ให้ค่า 100% สั้นกว่าจอจริง ทำให้เมนูล่างลอย)
+      if (full >= innerHeight) h = full + 'px';
     }
     if (h) document.documentElement.style.setProperty('--app-h', h);
     else document.documentElement.style.removeProperty('--app-h');
